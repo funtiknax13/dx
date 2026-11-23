@@ -17,7 +17,7 @@ from app.admin.tools_common import (
 )
 from app.core.db import SessionLocal
 from app.core.timezone import now_msk
-from app.models.contest import Contest, ContestEntry, ContestEntryValue, ContestField
+from app.models.contest import Contest, ContestEntry, ContestEntryValue, ContestField, ContestVote
 from app.models.enums import ContestFieldType, ModerationStatus, StaffPermission, UserRole
 from app.models.user import User
 from app.services import contest_service
@@ -584,7 +584,19 @@ async def contest_results(request: Request, contest_id: int) -> HTMLResponse | R
                 .options(selectinload(ContestEntry.runner))
             )
         )
-        tally = await contest_service.vote_tally(session, contest_id)
+        voters_by_entry: dict[int, list[User]] = {}
+        if user.role == UserRole.admin:
+            votes = await session.execute(
+                select(ContestVote.entry_id, User)
+                .join(User, User.id == ContestVote.voter_id)
+                .where(ContestVote.contest_id == contest_id)
+                .order_by(User.last_name, User.first_name, User.id)
+            )
+            for entry_id, voter in votes:
+                voters_by_entry.setdefault(entry_id, []).append(voter)
+            tally = {entry_id: len(voters) for entry_id, voters in voters_by_entry.items()}
+        else:
+            tally = await contest_service.vote_tally(session, contest_id)
         entries.sort(key=lambda e: (-(tally.get(e.id, 0)), e.id))
     return templates.TemplateResponse(
         request,
@@ -595,6 +607,8 @@ async def contest_results(request: Request, contest_id: int) -> HTMLResponse | R
             "contest": contest,
             "entries": entries,
             "tally": tally,
+            "can_view_voters": user.role == UserRole.admin,
+            "voters_by_entry": voters_by_entry,
             "flash": request.query_params.get("flash"),
         },
     )

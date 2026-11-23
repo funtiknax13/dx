@@ -23,13 +23,38 @@
 <div class="table-scroll" style="margin-top:16px;">
   <table>
     <thead>
-      <tr><th>Участник</th><th class="num">Голосов</th><th style="width:140px;">Место</th></tr>
+      <tr>
+        <th>Участник / работа</th><th class="num">Голосов</th>
+        {% if can_view_voters %}<th>Кто проголосовал</th>{% endif %}
+        <th style="width:140px;">Место</th>
+      </tr>
     </thead>
     <tbody>
       {% for e in entries %}
-      <tr>
-        <td>{{ (e.runner.first_name ~ ' ' ~ e.runner.last_name) if e.runner else 'без аккаунта' }}</td>
+      <tr data-entry-id="{{ e.id }}">
+        <td>
+          {{ (e.runner.first_name ~ ' ' ~ e.runner.last_name) if e.runner else 'без аккаунта' }}
+          <div class="hint"><a href="/admin-tools/contests/{{ contest.id }}/entries#entry-{{ e.id }}">Работа №{{ e.id }}</a></div>
+        </td>
         <td class="num">{{ tally.get(e.id, 0) }}</td>
+        {% if can_view_voters %}
+        <td>
+          {% set voters = voters_by_entry.get(e.id, []) %}
+          {% if voters %}
+          <details>
+            <summary style="cursor:pointer;">Показать список ({{ voters|length }})</summary>
+            <ul style="margin:10px 0 0; padding-left:18px;">
+              {% for voter in voters %}
+              <li style="margin-bottom:6px;">
+                <a href="/admin-tools/runners/{{ voter.id }}">{{ voter.first_name }} {{ voter.last_name }}</a>
+                <span class="hint">#{{ voter.id }}</span>
+              </li>
+              {% endfor %}
+            </ul>
+          </details>
+          {% else %}<span class="hint">Пока никто не проголосовал</span>{% endif %}
+        </td>
+        {% endif %}
         <td>
           <form class="inline" method="post" action="/admin-tools/contests/{{ contest.id }}/results/{{ e.id }}/placement">
             <input type="number" name="placement" min="1" value="{{ e.placement if e.placement is not none else '' }}" style="width:70px;">

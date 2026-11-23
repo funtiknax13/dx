@@ -16,7 +16,7 @@
 <div class="mod-list" style="display:grid; gap:12px; margin-top:16px;">
   {% for e in entries %}
   {% set values = values_by_entry[e.id] %}
-  <details class="mod-card" style="background:#fff; border-radius:var(--radius-lg); box-shadow:var(--shadow-card); overflow:hidden;">
+  <details id="entry-{{ e.id }}" class="mod-card" style="background:#fff; border-radius:var(--radius-lg); box-shadow:var(--shadow-card); overflow:hidden;">
     <summary class="mod-top" style="display:flex; align-items:center; gap:10px; padding:14px 16px; cursor:pointer; list-style:none;">
       <div class="mod-who" style="min-width:0; flex:1 1 auto;">
         <div class="name" style="font-weight:700;">

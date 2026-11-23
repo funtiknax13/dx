@@ -18,6 +18,7 @@ from app.models.enums import FinishStatus, ModerationStatus
 from app.models.event import Event
 from app.models.group import Group
 from app.models.result import Result
+from app.services.result_metrics import dnf_distance_and_pace
 
 _MODERATION_LABELS = {
     ModerationStatus.approved: "подтверждён",
@@ -122,6 +123,7 @@ async def build_event_protocol(session: AsyncSession, event: Event) -> list[Prot
             )
         for rec in dnf:
             res = rec.result
+            distance, pace = dnf_distance_and_pace(res)
             rows.append(
                 ProtocolRow(
                     family_label=label,
@@ -130,9 +132,9 @@ async def build_event_protocol(session: AsyncSession, event: Event) -> list[Prot
                     name=_display_name(rec),
                     finish_status_label="DNF",
                     moderation_label=_moderation_label(res),
-                    distance_km=res.distance_km if res else None,
+                    distance_km=distance,
                     duration_seconds=res.duration_seconds if res else None,
-                    pace_seconds_per_km=res.pace_seconds_per_km if res else None,
+                    pace_seconds_per_km=pace,
                 )
             )
         for rec in others:

@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -7,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
-from app.models.contest import Contest, ContestEntry, ContestField
+from app.models.contest import Contest, ContestEntry, ContestField, ContestVote
 from app.models.enums import ContestFieldType, ModerationStatus, StaffPermission, UserRole
 from app.models.support import SupportMessage, SupportTicket
 from app.services.permissions_service import set_permissions
@@ -31,6 +32,87 @@ async def _login(client: AsyncClient, user_id: int) -> None:
     token = create_access_token(user_id)
     resp = await client.get(f"/admin-tools/sso?token={token}", follow_redirects=False)
     assert resp.status_code == 302
+
+
+async def test_admin_sees_voters_grouped_by_work_without_public_disclosure(
+    session: AsyncSession, client: AsyncClient,
+) -> None:
+    admin = await make_user(session, "ballots-admin@example.com", UserRole.admin)
+    owner = await _organizer_with_contests(session, "ballots-owner@example.com", admin)
+    contest = await make_contest(
+        session, owner, is_published=True, submissions_open_at=PAST,
+        submissions_close_at=PAST + timedelta(days=1),
+        voting_open_at=PAST + timedelta(days=2), voting_close_at=SOON,
+    )
+    entries = [ContestEntry(
+        contest_id=contest.id, runner_id=owner.id,
+        status=ModerationStatus.approved, submitted_at=PAST,
+    ) for _ in range(3)]
+    session.add_all(entries)
+    await session.flush()
+    voters = []
+    for i in range(5):
+        voter = await make_user(session, f"ballot-{i}@example.com")
+        voter.first_name, voter.last_name = f"Избиратель{i}", "Голосующий"
+        voters.append(voter)
+        session.add(ContestVote(
+            contest_id=contest.id, voter_id=voter.id,
+            entry_id=entries[0 if i < 2 else 1].id,
+        ))
+    other_contest = await make_contest(session, owner)
+    other_entry = ContestEntry(
+        contest_id=other_contest.id, runner_id=owner.id,
+        status=ModerationStatus.approved, submitted_at=PAST,
+    )
+    session.add(other_entry)
+    await session.flush()
+    outsider = await make_user(session, "unrelated-ballot@example.com")
+    outsider.first_name, outsider.last_name = "Другой", "Избиратель"
+    session.add(ContestVote(
+        contest_id=other_contest.id, voter_id=outsider.id, entry_id=other_entry.id,
+    ))
+    await session.commit()
+    await _login(client, admin.id)
+
+    response = await client.get(f"/admin-tools/contests/{contest.id}/results")
+    assert response.status_code == 200
+    assert "Кто проголосовал" in response.text
+    for i, expected in enumerate((voters[:2], voters[2:], [])):
+        match = re.search(
+            rf'<tr data-entry-id="{entries[i].id}">(.*?)</tr>', response.text, re.S,
+        )
+        assert match is not None
+        row = match.group(1)
+        assert f'class="num">{len(expected)}</td>' in row
+        assert f"Работа №{entries[i].id}" in row
+        for voter in voters:
+            assert (f"{voter.first_name} {voter.last_name}" in row) == (voter in expected)
+        if not expected:
+            assert "Пока никто не проголосовал" in row
+    assert "Другой Избиратель" not in response.text
+
+    for headers in ({}, _bearer(voters[0].id)):
+        public = await client.get(f"/api/v1/contests/{contest.id}/entries", headers=headers)
+        assert public.status_code == 200
+        for voter in voters:
+            assert voter.first_name not in public.text
+        assert "voters_by_entry" not in public.json()
+
+    # Organizers retain their existing results page, but not identities of voters.
+    client.cookies.clear()
+    await _login(client, owner.id)
+    organizer_response = await client.get(f"/admin-tools/contests/{contest.id}/results")
+    assert organizer_response.status_code == 200
+    assert "Кто проголосовал" not in organizer_response.text
+    for voter in voters:
+        assert voter.first_name not in organizer_response.text
+
+    client.cookies.clear()
+    denied = await client.get(
+        f"/admin-tools/contests/{contest.id}/results", headers=_bearer(voters[0].id),
+    )
+    assert denied.status_code == 302
+    assert denied.headers["location"] == "/admin-tools/login"
 
 
 def _bearer(user_id: int) -> dict[str, str]:
