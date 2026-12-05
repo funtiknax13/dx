@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     # and restarting — no data/migration involved either way.
     survey_force_for_all: bool = False
 
+    # Closed Garmin pilot. Invite travels in a browser URL fragment, not access logs.
+    garmin_pilot_enabled: bool = False
+    garmin_pilot_invite_token: str = ""
+    garmin_session_key: str = ""  # Fernet key; independent of JWT/admin secrets
+
     @property
     def captcha_enabled(self) -> bool:
         return bool(self.altcha_hmac_key)

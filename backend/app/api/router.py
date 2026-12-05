@@ -7,6 +7,7 @@ from app.api import (
     cities,
     contests,
     events,
+    garmin,
     groups,
     guests,
     leaderboard,
@@ -38,3 +39,4 @@ api_router.include_router(staff.router)
 api_router.include_router(cities.router)
 api_router.include_router(running_clubs.router)
 api_router.include_router(contests.router)
+api_router.include_router(garmin.router)

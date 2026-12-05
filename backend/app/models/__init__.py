@@ -16,6 +16,7 @@ from app.models.enums import (
     UserRole,
 )
 from app.models.event import Event, EventPhoto
+from app.models.garmin import GarminActivity, GarminConnection
 from app.models.group import Group
 from app.models.guest_claim import GuestClaim
 from app.models.organizer_permission import OrganizerPermission
@@ -30,6 +31,8 @@ from app.models.user import User
 
 __all__ = [
     "Base",
+    "GarminConnection",
+    "GarminActivity",
     "User",
     "City",
     "Event",
