@@ -22,6 +22,7 @@ class GroupCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     distance_code: str | None = Field(default=None, max_length=50)
     target_distance_km: float = Field(gt=0)
+    elevation_difference_m: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     pace_min: str | None = Field(default=None, max_length=20)
     pace_max: str | None = Field(default=None, max_length=20)
     pace_segments: list[PaceSegment] | None = None
@@ -35,6 +36,7 @@ class GroupUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     distance_code: str | None = Field(default=None, max_length=50)
     target_distance_km: float | None = Field(default=None, gt=0)
+    elevation_difference_m: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     pace_min: str | None = Field(default=None, max_length=20)
     pace_max: str | None = Field(default=None, max_length=20)
     pace_segments: list[PaceSegment] | None = None
@@ -52,6 +54,7 @@ class GroupOut(BaseModel):
     name: str
     distance_code: str | None
     target_distance_km: float
+    elevation_difference_m: float | None
     pace_min: str | None
     pace_max: str | None
     pace_segments: list[PaceSegment] | None

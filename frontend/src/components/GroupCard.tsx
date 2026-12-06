@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import type { Group } from '../types'
 import { formatTime, paceRange, plural, segmentPace } from '../lib/format'
 import { PaceSegments } from './ui/PaceSegments'
-import { IconArrow, IconClock, IconPin, IconRoute } from './ui/icons'
+import { IconArrow, IconClock, IconMountain, IconPin, IconRoute } from './ui/icons'
 
 export function GroupCard({ group, index = 0 }: { group: Group; index?: number }) {
   const segs = group.pace_segments ?? null
@@ -51,6 +51,12 @@ export function GroupCard({ group, index = 0 }: { group: Group; index?: number }
             <span className="inline-flex items-center gap-1.5 font-mono tabular">
               <IconClock width={14} height={14} className="text-signal" />
               {formatTime(group.start_time)}
+            </span>
+          )}
+          {group.elevation_difference_m != null && (
+            <span className="inline-flex items-center gap-1.5">
+              <IconMountain width={14} height={14} className="text-signal" />
+              Перепад высоты: {group.elevation_difference_m.toLocaleString('ru-RU')} м
             </span>
           )}
         </div>

@@ -57,6 +57,10 @@
         <input id="target_distance_km" type="number" step="0.01" min="0.01" name="target_distance_km" value="{{ group.target_distance_km if group else '' }}" required />
       </div>
       <div class="field">
+        <label for="elevation_difference_m">Перепад высоты на дистанции, м</label>
+        <input id="elevation_difference_m" type="number" step="any" min="0" name="elevation_difference_m" value="{{ group.elevation_difference_m if group and group.elevation_difference_m is not none else '' }}" />
+      </div>
+      <div class="field">
         <label style="display:flex; align-items:center; gap:8px; font-weight:normal;">
           <input type="checkbox" name="counts_toward_rating" {% if not group or group.counts_toward_rating %}checked{% endif %} style="width:auto;" />
           Учитывать в рейтинге

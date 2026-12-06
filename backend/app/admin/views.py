@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.sql.expression import Select
 from starlette.requests import Request
 from wtforms import Field, PasswordField
-from wtforms.validators import Length
+from wtforms.validators import Length, NumberRange, Optional
 from wtforms.widgets import TextInput
 
 from app.core.db import SessionLocal
@@ -167,10 +167,13 @@ class GroupAdmin(BaseAdmin, model=Group):
         Group.name,
         Group.distance_code,
         Group.target_distance_km,
+        Group.elevation_difference_m,
         Group.start_time,
         Group.counts_toward_rating,
     ]
     column_searchable_list = [Group.name, Group.location, "event.title"]
+    column_labels = {Group.elevation_difference_m: "Перепад высоты на дистанции, м"}
+    form_args = {"elevation_difference_m": {"validators": [Optional(), NumberRange(min=0)]}}
     column_filters = [BooleanFilter(Group.counts_toward_rating, title="Учитывается в рейтинге")]
 
 

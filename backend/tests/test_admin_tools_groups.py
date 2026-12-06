@@ -116,6 +116,7 @@ async def test_duplicate_group_copies_fields_and_increments_trailing_number(
         location="Город Мастеров",
         name="X-33 группа #1",
         target_distance_km=33,
+        elevation_difference_m=125.75,
         pace_min="5:40",
         pace_max="5:30",
         start_time=datetime.combine(event.date, time(6, 10)),
@@ -136,6 +137,7 @@ async def test_duplicate_group_copies_fields_and_increments_trailing_number(
     assert copy.name == "X-33 группа #2"
     assert copy.location == original.location
     assert copy.target_distance_km == original.target_distance_km
+    assert copy.elevation_difference_m == original.elevation_difference_m
     assert copy.pace_min == original.pace_min
     assert copy.pace_max == original.pace_max
     assert copy.start_time == original.start_time

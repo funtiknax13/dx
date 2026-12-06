@@ -19,6 +19,7 @@ interface RawGroup {
   name: string
   distance_code?: string | null
   target_distance_km: number
+  elevation_difference_m?: number | null
   pace_min?: string | null
   pace_max?: string | null
   pace_segments?: {
@@ -69,6 +70,7 @@ function mapGroup(raw: RawGroup): Group {
     pace_max: raw.pace_max ?? null,
     pace_segments: raw.pace_segments ?? null,
     target_distance_km: raw.target_distance_km,
+    elevation_difference_m: raw.elevation_difference_m ?? null,
     start_time: raw.start_time ?? null,
     start_lat: raw.start_lat ?? null,
     start_lng: raw.start_lng ?? null,

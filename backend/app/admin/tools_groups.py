@@ -146,6 +146,7 @@ async def group_new_submit(
     location: str = Form(...),
     distance_code: str = Form(""),
     target_distance_km: float = Form(...),
+    elevation_difference_m: float | None = Form(None, ge=0, allow_inf_nan=False),
     pace_segments: str = Form(""),
     start_time: str = Form(""),
     start_lat: str = Form(""),
@@ -165,6 +166,7 @@ async def group_new_submit(
             location=location,
             distance_code=distance_code or None,
             target_distance_km=target_distance_km,
+            elevation_difference_m=elevation_difference_m,
             pace_segments=_parse_pace_segments(pace_segments),
             start_time=combine_event_date_and_time(event.date, start_time),
             start_lat=_parse_optional_float(start_lat),
@@ -213,6 +215,7 @@ async def group_edit_submit(
     location: str = Form(...),
     distance_code: str = Form(""),
     target_distance_km: float = Form(...),
+    elevation_difference_m: float | None = Form(None, ge=0, allow_inf_nan=False),
     pace_segments: str = Form(""),
     start_time: str = Form(""),
     start_lat: str = Form(""),
@@ -233,6 +236,7 @@ async def group_edit_submit(
         group.location = location
         group.distance_code = distance_code or None
         group.target_distance_km = target_distance_km
+        group.elevation_difference_m = elevation_difference_m
         group.pace_segments = _parse_pace_segments(pace_segments)
         # The form is now segment-based; drop the legacy flat range once saved so
         # it can't linger and override the plan (the editor seeds a segment from
@@ -265,6 +269,7 @@ async def group_duplicate(request: Request, group_id: int) -> RedirectResponse:
             location=group.location,
             distance_code=group.distance_code,
             target_distance_km=group.target_distance_km,
+            elevation_difference_m=group.elevation_difference_m,
             pace_min=group.pace_min,
             pace_max=group.pace_max,
             pace_segments=group.pace_segments,

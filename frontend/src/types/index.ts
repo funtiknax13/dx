@@ -176,6 +176,7 @@ export interface Group {
   /** Structured pace plan; when present it supersedes pace_min/pace_max. */
   pace_segments?: PaceSegment[] | null
   target_distance_km?: number | null
+  elevation_difference_m?: number | null
   start_time?: string | null // ISO
   start_lat?: number | null
   start_lng?: number | null

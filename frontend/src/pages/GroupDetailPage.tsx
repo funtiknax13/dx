@@ -20,6 +20,7 @@ import {
   IconClock,
   IconDownload,
   IconFlag,
+  IconMountain,
   IconPin,
   IconRoute,
 } from '../components/ui/icons'
@@ -131,6 +132,12 @@ export function GroupDetailPage() {
                     <span className="inline-flex items-center gap-1.5 font-mono tabular">
                       <IconClock width={16} height={16} className="text-signal" />
                       старт {formatTime(group.start_time)}
+                    </span>
+                  )}
+                  {group.elevation_difference_m != null && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <IconMountain width={16} height={16} className="text-signal" />
+                      Перепад высоты: {group.elevation_difference_m.toLocaleString('ru-RU')} м
                     </span>
                   )}
                 </div>

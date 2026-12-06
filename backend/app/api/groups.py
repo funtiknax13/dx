@@ -59,6 +59,7 @@ def _group_out(group: Group, event_date: date_type, signup_count: int) -> GroupO
         name=group.name,
         distance_code=group.distance_code,
         target_distance_km=group.target_distance_km,
+        elevation_difference_m=group.elevation_difference_m,
         pace_min=group.pace_min,
         pace_max=group.pace_max,
         pace_segments=group.pace_segments,

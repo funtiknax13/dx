@@ -49,6 +49,7 @@ class Group(Base, TimestampMixin):
 
     # Reference values used to auto-validate uploaded results.
     target_distance_km: Mapped[float] = mapped_column(Float, nullable=False)
+    elevation_difference_m: Mapped[float | None] = mapped_column(Float, nullable=True)
     start_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     route_gpx: Mapped[str | None] = mapped_column(String(500), nullable=True)
