@@ -6,11 +6,10 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, SessionDep
 from app.models.attendance import AttendanceRecord
-from app.models.enums import FinishStatus, ModerationStatus, ResultSource, UserRole
+from app.models.enums import ModerationStatus, ResultSource, UserRole
 from app.models.event import Event
 from app.models.group import Group
 from app.models.result import Result
-from app.models.signup import Signup
 from app.schemas.result import GroupParticipationOut, ImportUrlRequest, ResultOut
 from app.services.event_time import group_has_started
 from app.services.fit_service import parse_fit
@@ -23,7 +22,7 @@ from app.services.media_service import (
     save_track_bytes,
     save_track_file,
 )
-from app.services.participation_service import get_group_participation
+from app.services.participation_service import get_group_participation, prepare_self_submission
 from app.services.result_service import upsert_result
 from app.services.safe_fetch import FetchError, detect_workout_format, fetch_external_workout_file
 from app.services.track_types import ParsedTrack
@@ -339,46 +338,9 @@ async def submit_group_result(
     _require_manual_screenshot(user, images)
     _require_plausible_pace(distance_km, duration_seconds)
 
-    # Reuse the runner's existing record in this distance family if any (e.g. a
-    # CSV-placed one that has no result yet, or a re-submission), else create a
-    # self-reported one.
-    participation = await get_group_participation(session, user.id, group)
-    if participation.other_group is not None:
-        # One group per runner per event — a second record in another group
-        # would put them in two protocols at once.
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            f"В этом событии у вас уже есть результат в группе «{participation.other_group.name}». "
-            "Если он записан не в ту группу — напишите в поддержку.",
-        )
-    record = participation.record
-    if record is None:
-        record = AttendanceRecord(
-            group_id=group.id,
-            raw_name=f"{user.first_name} {user.last_name}",
-            raw_email=user.email,
-            runner_id=user.id,
-            finish_status=FinishStatus.finished,
-            self_reported=True,
-        )
-        session.add(record)
-        await session.flush()
-    elif record.group_id != group.id:
-        # A rejected record from a *different* group's family, reused here —
-        # move it rather than leave it pointing at the group it was turned
-        # down for (see get_group_participation).
-        record.group_id = group.id
+    record = await prepare_self_submission(session, user, group)
 
     await _check_resubmit_allowed(session, user, record)
-
-    # A signup is intent, the run is the fact: someone who signed up for D-21 and
-    # ran X-34 has their signup follow the run, so the roster and their "upload a
-    # result" list don't keep a stale entry for the group they didn't run in.
-    signup = await session.scalar(
-        select(Signup).where(Signup.event_id == group.event_id, Signup.runner_id == user.id)
-    )
-    if signup is not None and signup.group_id != record.group_id:
-        signup.group_id = record.group_id
 
     screenshots = await _save_screenshots(images) if _real_images(images) else None
     parsed = ParsedTrack(

@@ -19,6 +19,7 @@ from app.api import (
     support,
     surveys,
     users,
+    workouts,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -40,3 +41,5 @@ api_router.include_router(cities.router)
 api_router.include_router(running_clubs.router)
 api_router.include_router(contests.router)
 api_router.include_router(garmin.router)
+
+api_router.include_router(workouts.router)

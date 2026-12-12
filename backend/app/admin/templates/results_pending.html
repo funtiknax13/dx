@@ -1,5 +1,8 @@
 {% extends "_base.html" %}
 {% block title %}Результаты на проверке — DX Tools{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.3.0/dist/maplibre-gl.css">
+{% endblock %}
 {% block content %}
 <style>
   .mod-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; }
@@ -96,7 +99,7 @@
             {{ 'DNF' if r.finish_status.value == 'dnf' else 'пробежал' }}
           </span>
           <span class="chip {{ 'chip-info' if r.source.value == 'manual' else 'chip-muted' }}">
-            {{ 'ручной ввод' if r.source.value == 'manual' else 'файл' }}
+            {{ r.external_workout.provider|capitalize if r.external_workout else ('ручной ввод' if r.source.value == 'manual' else 'файл') }}
           </span>
           {% if rec and rec.self_reported %}<span class="chip chip-info">самозагрузка</span>{% endif %}
           {% if mismatch %}
@@ -144,12 +147,18 @@
 
       <div>
         <h4>Результат</h4>
+        {% if r.external_workout %}
+        <p>{{ r.external_workout.name }} · {{ r.external_workout.activity_type }}</p>
+        <p class="hint">Импорт с часов. Требуется проверка участия в событии.</p>
+        {% for warning in result_warnings.get(r.id, []) %}<p class="chip chip-bad">{{ warning }}</p>{% endfor %}
+        {% endif %}
         <dl class="kv-row-list" style="margin:0;">
           <div class="kv-row"><dt>Дистанция</dt><dd>{{ '%.2f'|format(r.distance_km) }} км</dd></div>
           {% if r.measured_distance_km is not none and r.measured_distance_km != r.distance_km %}
           <div class="kv-row"><dt>Измерено по файлу</dt><dd>{{ '%.2f'|format(r.measured_distance_km) }} км</dd></div>
           {% endif %}
           <div class="kv-row"><dt>Время</dt><dd>{{ duration }}</dd></div>
+          <div class="kv-row"><dt>Старт по файлу</dt><dd>{{ r.start_time|local_dt if r.start_time else 'Не указан' }}</dd></div>
           <div class="kv-row">
             <dt>Темп</dt>
             <dd>
@@ -182,6 +191,16 @@
         {% endif %}
       </div>
     </div>
+
+    {% if r.track_points %}
+    <div style="padding:0 16px 16px;">
+      <h4>Маршрут тренировки</h4>
+      <p class="hint">Чёрная линия — тренировка, серая — маршрут группы, если он загружен. Сравнение выполняет модератор.</p>
+      <div class="workout-map" data-map-url="/admin-tools/results/{{ r.id }}/route-map" style="height:320px; border-radius:var(--radius); background:var(--paper-soft);"></div>
+    </div>
+    {% elif r.external_workout %}
+    <p class="hint" style="padding:0 16px;">В файле нет координат. Место пробежки нельзя проверить по карте.</p>
+    {% endif %}
 
     <div class="mod-actions">
       <form class="inline" method="post" action="/admin-tools/results/{{ r.id }}/approve">
@@ -255,4 +274,5 @@
     else if(lbOpen && e.key === 'ArrowRight'){ lbNext(e); }
   });
 </script>
+{% include "_workout_maps.html" %}
 {% endblock %}

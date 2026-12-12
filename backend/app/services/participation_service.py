@@ -3,13 +3,16 @@ there, does it have a result, and where is that result in moderation."""
 
 from dataclasses import dataclass
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.attendance import AttendanceRecord
-from app.models.enums import ModerationStatus
+from app.models.enums import FinishStatus, ModerationStatus
 from app.models.group import Group
 from app.models.result import Result
+from app.models.signup import Signup
+from app.models.user import User
 from app.services.group_service import family_group_ids
 
 
@@ -68,3 +71,45 @@ async def get_group_participation(
 
     other_group = await session.get(Group, elsewhere.group_id)
     return GroupParticipation(record=None, result=None, other_group=other_group)
+
+
+async def prepare_self_submission(
+    session: AsyncSession,
+    user: User,
+    group: Group,
+) -> AttendanceRecord:
+    """One event participation for manual entry and any watch provider.
+
+    Serialize creation across two different devices/groups for the same athlete.
+    Caller validates that the group has started and checks existing result status.
+    """
+    await session.execute(select(User.id).where(User.id == user.id).with_for_update())
+    participation = await get_group_participation(session, user.id, group)
+    if participation.other_group is not None:
+        raise HTTPException(
+            409,
+            f"В этом событии у вас уже есть участие в группе «{participation.other_group.name}».",
+        )
+    record = participation.record
+    if record is None:
+        record = AttendanceRecord(
+            group_id=group.id,
+            runner_id=user.id,
+            raw_name=f"{user.first_name} {user.last_name}",
+            raw_email=user.email,
+            finish_status=FinishStatus.finished,
+            self_reported=True,
+        )
+        session.add(record)
+        await session.flush()
+    elif record.group_id != group.id:
+        record.group_id = group.id
+    signup = await session.scalar(
+        select(Signup).where(
+            Signup.event_id == group.event_id,
+            Signup.runner_id == user.id,
+        )
+    )
+    if signup is not None and signup.group_id != record.group_id:
+        signup.group_id = record.group_id
+    return record

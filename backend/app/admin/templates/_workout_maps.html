@@ -1,0 +1,40 @@
+<script type="module">
+import { Map, LngLatBounds, NavigationControl } from 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.3.0/dist/maplibre-gl.mjs';
+document.querySelectorAll('details.mod-card').forEach(details => {
+  details.addEventListener('toggle', async () => {
+    if (!details.open) return;
+    const el = details.querySelector('.workout-map');
+    if (!el || el.dataset.loaded) return;
+    el.dataset.loaded = '1';
+    try {
+      const response = await fetch(el.dataset.mapUrl, { credentials: 'same-origin' });
+      if (!response.ok) throw new Error('map unavailable');
+      const data = await response.json();
+      const tracks = [data.reference_track_points || [], data.track_points || []];
+      const map = new Map({ container: el, style: {
+        version: 8,
+        sources: { osm: { type: 'raster', tiles: ['https://a.tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap' } },
+        layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+      }});
+      map.addControl(new NavigationControl({ showCompass: false }));
+      map.scrollZoom.disable();
+      map.on('load', () => {
+        const bounds = new LngLatBounds();
+        let count = 0;
+        tracks.forEach((points, index) => {
+          const coordinates = points.filter(p => Number.isFinite(p.lon) && Number.isFinite(p.lat)).map(p => [p.lon, p.lat]);
+          if (coordinates.length < 2) return;
+          const id = `workout-${index}`;
+          map.addSource(id, { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } } });
+          map.addLayer({ id, type: 'line', source: id, paint: { 'line-color': index ? '#0E0E0D' : '#87857F', 'line-width': index ? 3 : 6, 'line-opacity': index ? 1 : 0.6 } });
+          coordinates.forEach(point => { bounds.extend(point); count++; });
+        });
+        if (count) map.fitBounds(bounds, { padding: 28, maxZoom: 16, animate: false });
+      });
+    } catch {
+      el.textContent = 'Не удалось загрузить карту. Исходный трек можно скачать ниже.';
+      delete el.dataset.loaded;
+    }
+  });
+});
+</script>

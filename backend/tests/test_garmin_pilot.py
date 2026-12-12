@@ -14,12 +14,13 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.attendance import AttendanceRecord
 from app.models.enums import FinishStatus, ModerationStatus, ResultSource, UserRole
+from app.models.external_workout import WatchPilotAccess
 from app.models.garmin import GarminActivity, GarminConnection
 from app.models.group import Group
 from app.models.result import Result
 from app.services import garmin_provider as provider
 from app.services import garmin_service as service
-from app.services import rate_guard
+from app.services import rate_guard, workout_service
 from app.services.media_service import media_path_to_fs
 from app.services.result_service import upsert_result
 from app.services.track_types import ParsedTrack
@@ -58,7 +59,7 @@ async def setup_runner(session: AsyncSession) -> tuple:
         account_name="Runner Garmin",
         encrypted_session=service.encrypt("secret-tokens"),
     )
-    session.add_all([connection, record])
+    session.add_all([connection, record, WatchPilotAccess(user_id=runner.id)])
     await session.commit()
     return runner, connection, record, group, event
 
@@ -77,7 +78,13 @@ def rows() -> list[dict]:
 
 
 async def seed_activity(session: AsyncSession, connection: GarminConnection) -> GarminActivity:
-    await service.store_activities(session, connection, rows())
+    await workout_service.store_workouts(
+        session,
+        connection.user_id,
+        "garmin",
+        connection.account_id,
+        [provider.summarize(row) for row in rows()],
+    )
     await session.commit()
     activity = await session.scalar(select(GarminActivity))
     assert activity is not None
@@ -215,7 +222,7 @@ async def test_import_saves_result_once_and_disconnect_preserves_audit(
     assert response.json()["attendance_id"] == record.id
     assert (await client.post(url, headers=auth(user.id))).status_code == 409
     result = await session.scalar(select(Result))
-    assert result is not None and result.status == ModerationStatus.approved
+    assert result is not None and result.status == ModerationStatus.pending
     assert result.source_file and result.source_file.endswith(".fit")
     assert media_path_to_fs(result.source_file).read_bytes() == _build_minimal_fit()
     assert result.distance_km == 10
@@ -227,9 +234,15 @@ async def test_import_saves_result_once_and_disconnect_preserves_audit(
     assert await session.scalar(select(func.count()).select_from(Result)) == 1
     # Reconnect to the same account: an old activity must remain imported.
     connection.account_id = "123"
-    await service.store_activities(session, connection, rows())
+    await workout_service.store_workouts(
+        session,
+        connection.user_id,
+        "garmin",
+        connection.account_id,
+        [provider.summarize(row) for row in rows()],
+    )
     await session.commit()
-    assert (await service.match_activity(session, activity)).state == "imported"
+    assert (await workout_service.workout_out(session, activity)).state == "pending"
 
 
 @pytest.mark.asyncio
@@ -249,10 +262,17 @@ async def test_downloaded_fit_is_rechecked(
         parsed.start_time = datetime(2026, 5, 2, 8, tzinfo=UTC)
     else:
         parsed.start_time = datetime(2026, 5, 1, 12, tzinfo=UTC)
-    monkeypatch.setattr(provider, "download", lambda *_: ("renewed", b"unused", parsed))
+    monkeypatch.setattr(provider, "download", lambda *_: ("renewed", _build_minimal_fit(), parsed))
     response = await client.post(f"{BASE}/activities/{activity.id}/import", headers=auth(user.id))
-    assert response.status_code == 409, response.text
-    assert await session.scalar(select(func.count()).select_from(Result)) == 0
+    if bad_fit == "date":
+        assert response.status_code == 409, response.text
+        assert await session.scalar(select(func.count()).select_from(Result)) == 0
+    else:
+        assert response.status_code == 200, response.text
+        result = await session.scalar(select(Result))
+        assert result.status == ModerationStatus.pending
+        assert result.distance_km == parsed.distance_km
+        assert result.external_workout_id == activity.id
 
 
 @pytest.mark.asyncio
@@ -263,7 +283,7 @@ async def test_foreign_activity_and_existing_result_are_protected(
 ) -> None:
     user, connection, record, group, _ = await setup_runner(session)
     activity = await seed_activity(session, connection)
-    other = await make_user(session, "foreign@example.com")
+    other = await make_user(session, "foreign@example.com", UserRole.admin)
     session.add(GarminConnection(user_id=other.id, account_id="999", encrypted_session="unused"))
     await session.commit()
     url = f"{BASE}/activities/{activity.id}/import"
@@ -283,12 +303,14 @@ async def test_foreign_activity_and_existing_result_are_protected(
 
 
 @pytest.mark.asyncio
-async def test_ambiguous_match_and_self_reported_do_not_import(session: AsyncSession) -> None:
+async def test_multiple_groups_require_choice_and_self_reported_can_submit(
+    session: AsyncSession,
+) -> None:
     _, connection, record, group, _ = await setup_runner(session)
     activity = await seed_activity(session, connection)
     record.self_reported = True
     await session.commit()
-    assert (await service.match_activity(session, activity)).state == "unmatched"
+    assert (await workout_service.workout_out(session, activity)).state == "ready"
     record.self_reported = False
     duplicate = Group(
         event_id=group.event_id,
@@ -308,7 +330,7 @@ async def test_ambiguous_match_and_self_reported_do_not_import(session: AsyncSes
         )
     )
     await session.commit()
-    assert (await service.match_activity(session, activity)).state == "ambiguous"
+    assert (await workout_service.workout_out(session, activity)).state == "choice"
 
 
 def test_archives_are_bounded_and_fit_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -381,12 +403,12 @@ async def test_connected_account_cannot_belong_to_two_users(
 
 
 @pytest.mark.asyncio
-async def test_fit_cannot_redirect_import_to_another_attendance(
+async def test_fit_cannot_redirect_explicit_group_despite_start_mismatch(
     session: AsyncSession,
     client: AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    user, connection, _, group, _ = await setup_runner(session)
+    user, connection, original_record, group, _ = await setup_runner(session)
     activity = await seed_activity(session, connection)
     second = Group(
         event_id=group.event_id,
@@ -407,7 +429,14 @@ async def test_fit_cannot_redirect_import_to_another_attendance(
     )
     await session.commit()
     parsed = ParsedTrack(10, 3000, second.start_time)
-    monkeypatch.setattr(provider, "download", lambda *_: ("renewed", b"unused", parsed))
-    response = await client.post(f"{BASE}/activities/{activity.id}/import", headers=auth(user.id))
-    assert response.status_code == 409, response.text
-    assert await session.scalar(select(func.count()).select_from(Result)) == 0
+    monkeypatch.setattr(provider, "download", lambda *_: ("renewed", _build_minimal_fit(), parsed))
+    response = await client.post(
+        f"/api/v1/pilot/workouts/{activity.id}/submit",
+        headers=auth(user.id),
+        json={"group_id": group.id},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["attendance_id"] == original_record.id
+    result = await session.scalar(select(Result))
+    assert result.status == ModerationStatus.pending
+    assert result.start_time.replace(tzinfo=UTC) == second.start_time

@@ -37,6 +37,10 @@ class Result(Base, TimestampMixin):
         Enum(ResultSource, native_enum=False, length=20), nullable=False
     )
     source_file: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    external_workout_id: Mapped[int | None] = mapped_column(
+        ForeignKey("external_workouts.id", ondelete="SET NULL"),
+        index=True,
+    )
 
     # Optional screenshots uploaded alongside a manual entry (photos of the
     # watch/app screen) — evidence for a result that has no GPX/FIT track. A
@@ -68,6 +72,9 @@ class Result(Base, TimestampMixin):
     )
 
     attendance_record = relationship("AttendanceRecord", back_populates="result")
+    external_workout = relationship(
+        "ExternalWorkout", foreign_keys=[external_workout_id], lazy="raise"
+    )
 
     def __str__(self) -> str:
         # Own columns only, no relationship traversal (e.g. self.attendance_record)

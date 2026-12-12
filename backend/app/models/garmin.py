@@ -1,9 +1,12 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
+from app.models.external_workout import ExternalWorkout as GarminActivity  # noqa: F401
+
+__all__ = ["GarminConnection", "GarminActivity"]
 
 
 class GarminConnection(Base, TimestampMixin):
@@ -21,24 +24,5 @@ class GarminConnection(Base, TimestampMixin):
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(500))
 
-
-class GarminActivity(Base, TimestampMixin):
-    __tablename__ = "garmin_activities"
-    __table_args__ = (UniqueConstraint("account_id", "external_id", name="uq_garmin_activity"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("garmin_connections.user_id", ondelete="CASCADE"),
-        index=True,
-    )
-    account_id: Mapped[str] = mapped_column(String(100))
-    external_id: Mapped[str] = mapped_column(String(100))
-    name: Mapped[str] = mapped_column(String(250))
-    activity_type: Mapped[str] = mapped_column(String(100))
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    distance_km: Mapped[float | None] = mapped_column(Float)
-    duration_seconds: Mapped[int | None] = mapped_column(Integer)
-    attendance_id: Mapped[int | None] = mapped_column(
-        ForeignKey("attendance_records.id", ondelete="SET NULL"),
-        unique=True,
-    )
+    sync_offset: Mapped[int] = mapped_column(Integer, default=0)
+    sync_has_more: Mapped[bool] = mapped_column(Boolean, default=True)

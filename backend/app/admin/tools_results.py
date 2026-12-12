@@ -1,6 +1,6 @@
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,8 +15,12 @@ from app.models.event import Event
 from app.models.group import Group
 from app.models.result import Result
 from app.models.user import User
+from app.services.gpx_service import TrackParseError, parse_gpx
+from app.services.media_service import media_path_to_fs
 from app.services.name_search import flexible_name_filter
 from app.services.support_service import create_staff_ticket
+from app.services.track_types import ParsedTrack
+from app.services.workout_service import warnings_for
 
 router = APIRouter(prefix="/admin-tools", tags=["admin-tools"], include_in_schema=False)
 
@@ -51,6 +55,7 @@ async def results_pending(request: Request) -> HTMLResponse | RedirectResponse:
                 select(Result)
                 .where(Result.status == ModerationStatus.pending)
                 .options(
+                    selectinload(Result.external_workout),
                     selectinload(Result.attendance_record).options(
                         selectinload(AttendanceRecord.group).selectinload(Group.event),
                         selectinload(AttendanceRecord.runner),
@@ -76,8 +81,42 @@ async def results_pending(request: Request) -> HTMLResponse | RedirectResponse:
             "distance_tol_pct": settings.result_distance_tolerance_pct,
             "start_tol_min": settings.result_start_time_tolerance_minutes,
             "distance_mismatch_km": settings.result_distance_mismatch_km,
+            "result_warnings": {
+                result.id: warnings_for(
+                    result.attendance_record.group,
+                    ParsedTrack(
+                        result.measured_distance_km or result.distance_km,
+                        result.duration_seconds,
+                        result.start_time,
+                    ),
+                )
+                for result in results
+                if result.external_workout_id is not None
+            },
         },
     )
+
+
+@router.get("/results/{result_id}/route-map", response_model=None)
+async def result_route_map(request: Request, result_id: int) -> dict[str, object]:
+    user = await get_tools_user(request)
+    if user is None:
+        raise HTTPException(401, "Требуется вход")
+    if StaffPermission.results_review not in user.granted_permissions:
+        raise HTTPException(403, "Нет доступа к модерации результатов")
+    async with SessionLocal() as session:
+        result = await session.get(Result, result_id)
+        if result is None:
+            raise HTTPException(404, "Результат не найден")
+        record = await session.get(AttendanceRecord, result.attendance_record_id)
+        group = await session.get(Group, record.group_id) if record else None
+        reference = []
+        if group and group.route_gpx:
+            try:
+                reference = parse_gpx(media_path_to_fs(group.route_gpx).read_bytes()).track_points
+            except (OSError, ValueError, TrackParseError):
+                pass
+        return {"track_points": result.track_points or [], "reference_track_points": reference}
 
 
 @router.post("/results/{result_id}/approve", response_model=None)

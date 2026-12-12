@@ -20,13 +20,11 @@ from garminconnect import (
 from app.core.config import settings
 from app.services.fit_service import parse_fit
 from app.services.track_types import ParsedTrack
+from app.services.workout_provider import WatchProviderError, WorkoutFile, WorkoutSummary
 
 
-class GarminError(Exception):
-    def __init__(self, message: str, status: int = 502, reauth: bool = False) -> None:
-        super().__init__(message)
-        self.status = status
-        self.reauth = reauth
+class GarminError(WatchProviderError):
+    pass
 
 
 @dataclass
@@ -90,11 +88,13 @@ def complete_mfa(state_json: str, code: str) -> GarminAuth:
         raise _translate(exc) from None
 
 
-def activities(session_json: str) -> tuple[str, list[dict[str, Any]]]:
+def activities(
+    session_json: str, offset: int = 0, limit: int = 30
+) -> tuple[str, list[dict[str, Any]]]:
     client = _client()
     try:
         client.login(session_json)
-        rows = client.get_activities(0, 30)
+        rows = client.get_activities(offset, limit)
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise GarminError("Garmin вернул неизвестный формат тренировок.")
         return client.client.dumps(), rows
@@ -157,3 +157,50 @@ def start_time(value: Any) -> datetime | None:
         return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
     except ValueError:
         return None
+
+
+def summarize(row: dict[str, Any]) -> WorkoutSummary | None:
+    external_id = str(row.get("activityId", ""))
+    if not external_id.isdigit() or len(external_id) > 100 or int(external_id) <= 0:
+        return None
+    kind = row.get("activityType")
+    activity_type = str(kind.get("typeKey", "unknown") if isinstance(kind, dict) else "unknown")
+    if activity_type in {"running", "trail_running", "track_running", "ultra_running", "ultra_run"}:
+        sport = "running"
+    elif activity_type in {"navigation", "navigate", "other", "other_activity"}:
+        sport = "navigation" if activity_type in {"navigation", "navigate"} else "other"
+    else:
+        sport = "unsupported"
+    meters = positive_number(row.get("distance"))
+    duration = positive_number(row.get("elapsedDuration") or row.get("duration"))
+    return WorkoutSummary(
+        external_id=external_id,
+        name=str(row.get("activityName") or "Тренировка Garmin")[:250],
+        activity_type=activity_type[:100],
+        sport=sport,
+        started_at=start_time(row.get("startTimeGMT")),
+        distance_km=meters / 1000 if meters else None,
+        duration_seconds=int(duration) if duration and duration < 2**31 else None,
+    )
+
+
+class GarminWorkoutProvider:
+    has_more = True
+
+    def list_workouts(
+        self,
+        session_json: str,
+        offset: int,
+        limit: int,
+    ) -> tuple[str, list[WorkoutSummary]]:
+        tokens, rows = (
+            activities(session_json) if offset == 0 else activities(session_json, offset, limit)
+        )
+        summaries = [summary for row in rows if (summary := summarize(row)) is not None]
+        # A malformed item must not make pagination skip later valid pages.
+        self.has_more = len(rows) == limit
+        return tokens, summaries
+
+    def download_workout(self, session_json: str, external_id: str) -> tuple[str, WorkoutFile]:
+        tokens, content, parsed = download(session_json, external_id)
+        return tokens, WorkoutFile(content, ".fit", parsed)
