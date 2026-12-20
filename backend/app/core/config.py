@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -111,6 +112,7 @@ class Settings(BaseSettings):
     garmin_pilot_enabled: bool = False
     garmin_pilot_invite_token: str = ""
     garmin_session_key: str = ""  # Fernet key; independent of JWT/admin secrets
+    watch_parallel_window_hours: float = Field(default=3.0, gt=0, le=24, allow_inf_nan=False)
 
     @property
     def captcha_enabled(self) -> bool:

@@ -403,7 +403,7 @@ async def test_connected_account_cannot_belong_to_two_users(
 
 
 @pytest.mark.asyncio
-async def test_fit_cannot_redirect_explicit_group_despite_start_mismatch(
+async def test_actual_fit_cannot_redirect_to_another_existing_participation(
     session: AsyncSession,
     client: AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -435,8 +435,5 @@ async def test_fit_cannot_redirect_explicit_group_despite_start_mismatch(
         headers=auth(user.id),
         json={"group_id": group.id},
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["attendance_id"] == original_record.id
-    result = await session.scalar(select(Result))
-    assert result.status == ModerationStatus.pending
-    assert result.start_time.replace(tzinfo=UTC) == second.start_time
+    assert response.status_code == 409, response.text
+    assert await session.scalar(select(func.count()).select_from(Result)) == 0

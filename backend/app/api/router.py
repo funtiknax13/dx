@@ -19,6 +19,7 @@ from app.api import (
     support,
     surveys,
     users,
+    watch_accounts,
     workouts,
 )
 
@@ -43,3 +44,4 @@ api_router.include_router(contests.router)
 api_router.include_router(garmin.router)
 
 api_router.include_router(workouts.router)
+api_router.include_router(watch_accounts.router)

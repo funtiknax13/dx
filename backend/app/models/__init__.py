@@ -29,11 +29,13 @@ from app.models.signup import Signup
 from app.models.support import SupportMessage, SupportTicket
 from app.models.survey import Survey, SurveyAnswer, SurveyQuestion, SurveyResponse
 from app.models.user import User
+from app.models.watch_connection import WatchAccountConnection
 
 __all__ = [
     "Base",
     "ExternalWorkout",
     "WatchPilotAccess",
+    "WatchAccountConnection",
     "GarminConnection",
     "GarminActivity",
     "User",

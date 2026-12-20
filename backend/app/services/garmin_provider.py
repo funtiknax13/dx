@@ -201,6 +201,11 @@ class GarminWorkoutProvider:
         self.has_more = len(rows) == limit
         return tokens, summaries
 
-    def download_workout(self, session_json: str, external_id: str) -> tuple[str, WorkoutFile]:
+    def download_workout(
+        self,
+        session_json: str,
+        external_id: str,
+        activity_type: str | None = None,
+    ) -> tuple[str, WorkoutFile]:
         tokens, content, parsed = download(session_json, external_id)
         return tokens, WorkoutFile(content, ".fit", parsed)

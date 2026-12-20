@@ -20,7 +20,7 @@ import { SupportTicketPage } from './pages/SupportTicketPage'
 import { PublicProfilePage } from './pages/PublicProfilePage'
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { GarminPilotPage } from './pages/GarminPilotPage'
+import { WatchPilotPage } from './pages/WatchPilotPage'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -80,7 +80,10 @@ export default function App() {
           {/* Protected */}
           <Route element={<ProtectedRoute />}>
             <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/lab/garmin" element={<GarminPilotPage />} />
+            <Route path="/lab/garmin" element={<WatchPilotPage key="garmin" />} />
+            <Route path="/lab/watches" element={<WatchPilotPage key="watches" />} />
+            <Route path="/lab/suunto" element={<WatchPilotPage key="suunto" provider="suunto" />} />
+            <Route path="/lab/coros" element={<WatchPilotPage key="coros" provider="coros" />} />
             <Route path="/survey" element={<SurveyPage />} />
             <Route path="/support/tickets/:id" element={<SupportTicketPage />} />
           </Route>

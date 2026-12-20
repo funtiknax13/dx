@@ -20,6 +20,7 @@ from app.services.media_service import media_path_to_fs
 from app.services.name_search import flexible_name_filter
 from app.services.support_service import create_staff_ticket
 from app.services.track_types import ParsedTrack
+from app.services.workout_selection_service import participation_overlap_warnings
 from app.services.workout_service import warnings_for
 
 router = APIRouter(prefix="/admin-tools", tags=["admin-tools"], include_in_schema=False)
@@ -66,6 +67,26 @@ async def results_pending(request: Request) -> HTMLResponse | RedirectResponse:
                 .limit(PAGE_SIZE)
             )
         )
+        result_warnings: dict[int, list[str]] = {}
+        for result in results:
+            if result.external_workout_id is None:
+                continue
+            record = result.attendance_record
+            track = ParsedTrack(
+                result.measured_distance_km or result.distance_km,
+                result.duration_seconds,
+                result.start_time,
+            )
+            result_warnings[result.id] = warnings_for(record.group, track)
+            if record.runner_id is not None:
+                result_warnings[result.id].extend(
+                    await participation_overlap_warnings(
+                        session,
+                        record.runner_id,
+                        track,
+                        result.id,
+                    )
+                )
     flash = request.query_params.get("flash")
     return templates.TemplateResponse(
         request,
@@ -81,18 +102,7 @@ async def results_pending(request: Request) -> HTMLResponse | RedirectResponse:
             "distance_tol_pct": settings.result_distance_tolerance_pct,
             "start_tol_min": settings.result_start_time_tolerance_minutes,
             "distance_mismatch_km": settings.result_distance_mismatch_km,
-            "result_warnings": {
-                result.id: warnings_for(
-                    result.attendance_record.group,
-                    ParsedTrack(
-                        result.measured_distance_km or result.distance_km,
-                        result.duration_seconds,
-                        result.start_time,
-                    ),
-                )
-                for result in results
-                if result.external_workout_id is not None
-            },
+            "result_warnings": result_warnings,
         },
     )
 

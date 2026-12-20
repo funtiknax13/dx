@@ -222,7 +222,9 @@ async def test_generic_pipeline_accepts_another_adapter_without_vendor_branches(
             assert offset == 0 and limit == 30
             return "renewed", [summary]
 
-        def download_workout(self, _: str, external_id: str) -> tuple:
+        def download_workout(
+            self, _: str, external_id: str, activity_type: str | None = None
+        ) -> tuple:
             assert external_id == "same-id"
             return "renewed", WorkoutFile(
                 _build_minimal_fit(), ".fit", ParsedTrack(10, 3000, group.start_time)

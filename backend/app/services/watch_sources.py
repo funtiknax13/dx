@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.garmin import GarminConnection
+from app.models.watch_connection import WatchAccountConnection
 
 
 class WatchConnection(Protocol):
@@ -30,15 +31,22 @@ async def connected_account(
     user_id: int,
     provider: str,
 ) -> WatchConnection:
-    if provider != "garmin":
+    if provider not in {"garmin", "suunto", "coros"}:
         raise HTTPException(404, "Источник тренировок пока не подключён")
-    connection = await session.scalar(
-        select(GarminConnection)
-        .where(
-            GarminConnection.user_id == user_id,
+    connection: WatchConnection | None
+    if provider == "garmin":
+        connection = await session.scalar(
+            select(GarminConnection).where(GarminConnection.user_id == user_id).with_for_update()
         )
-        .with_for_update()
-    )
+    else:
+        connection = await session.scalar(
+            select(WatchAccountConnection)
+            .where(
+                WatchAccountConnection.user_id == user_id,
+                WatchAccountConnection.provider == provider,
+            )
+            .with_for_update()
+        )
     if connection is None or not connection.encrypted_session or not connection.account_id:
         raise HTTPException(409, "Сначала подключите аккаунт часов")
     return connection

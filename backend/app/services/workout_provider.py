@@ -42,10 +42,23 @@ class WorkoutProvider(Protocol):
         limit: int,
     ) -> tuple[str, list[WorkoutSummary]]: ...
 
-    def download_workout(self, session_json: str, external_id: str) -> tuple[str, WorkoutFile]: ...
+    def download_workout(
+        self,
+        session_json: str,
+        external_id: str,
+        activity_type: str | None = None,
+    ) -> tuple[str, WorkoutFile]: ...
 
 
 def get_provider(name: str) -> WorkoutProvider:
+    if name == "suunto":
+        from app.services.suunto_provider import SuuntoWorkoutProvider
+
+        return SuuntoWorkoutProvider()
+    if name == "coros":
+        from app.services.coros_provider import CorosWorkoutProvider
+
+        return CorosWorkoutProvider()
     if name == "garmin":
         from app.services.garmin_provider import GarminWorkoutProvider
 

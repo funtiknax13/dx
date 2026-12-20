@@ -81,6 +81,7 @@ async def submit_workout(
             get_provider(workout.provider).download_workout,
             watch_crypto.decrypt(connection.encrypted_session),
             workout.external_id,
+            workout.activity_type,
         )
         connection.encrypted_session = watch_crypto.encrypt(tokens)
         # Keep refreshed credentials even if the actual file fails event validation.

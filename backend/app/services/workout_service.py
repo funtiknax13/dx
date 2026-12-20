@@ -25,6 +25,7 @@ from app.services.result_service import upsert_result
 from app.services.result_validation_service import validate_result
 from app.services.track_types import ParsedTrack
 from app.services.workout_provider import WorkoutFile, WorkoutSummary
+from app.services.workout_selection_service import select_workout_groups
 
 
 def aware(value: datetime) -> datetime:
@@ -89,15 +90,22 @@ def warnings_for(group: Group, parsed: ParsedTrack) -> list[str]:
     return warnings
 
 
-async def workout_out(session: AsyncSession, workout: ExternalWorkout) -> WorkoutOut:
+async def workout_out(
+    session: AsyncSession,
+    workout: ExternalWorkout,
+    parsed: ParsedTrack | None = None,
+) -> WorkoutOut:
+    started_at = parsed.start_time if parsed else workout.started_at
+    distance_km = parsed.distance_km if parsed else workout.distance_km
+    duration_seconds = parsed.duration_seconds if parsed else workout.duration_seconds
     output = WorkoutOut(
         id=workout.id,
         provider=workout.provider,
         name=workout.name,
         activity_type=workout.activity_type,
-        started_at=aware(workout.started_at) if workout.started_at else None,
-        distance_km=workout.distance_km,
-        duration_seconds=workout.duration_seconds,
+        started_at=aware(started_at) if started_at else None,
+        distance_km=distance_km,
+        duration_seconds=duration_seconds,
         state="unmatched",
         reason="Недостаточно данных о старте, дистанции или времени",
     )
@@ -134,13 +142,13 @@ async def workout_out(session: AsyncSession, workout: ExternalWorkout) -> Workou
     if workout.sport not in {"running", "navigation", "other"}:
         output.reason = "Этот тип занятия не подходит для заявки на беговое событие"
         return output
-    if not workout.started_at or not workout.distance_km or not workout.duration_seconds:
+    if not started_at or not distance_km or not duration_seconds:
         return output
-    started = aware(workout.started_at)
+    started = aware(started_at)
     if started > datetime.now(UTC):
         output.reason = "Тренировка ещё не завершена"
         return output
-    groups = (
+    rows = (
         await session.execute(
             select(Group, Event)
             .join(Event, Group.event_id == Event.id)
@@ -148,6 +156,7 @@ async def workout_out(session: AsyncSession, workout: ExternalWorkout) -> Workou
             .order_by(Event.id, Group.target_distance_km.desc(), Group.id)
         )
     ).all()
+    groups = [(group, event) for group, event in rows]
     if not groups:
         event_exists = await session.scalar(
             select(Event.id).where(Event.date == started.astimezone(EVENT_TZ).date()).limit(1)
@@ -158,9 +167,28 @@ async def workout_out(session: AsyncSession, workout: ExternalWorkout) -> Workou
             else "В этот день нет созданного события"
         )
         return output
-    parsed = ParsedTrack(workout.distance_km, workout.duration_seconds, started)
+    parsed = ParsedTrack(distance_km, duration_seconds, started)
+    selection = await select_workout_groups(session, workout.user_id, parsed, groups)
+    if selection.anchor:
+        anchor = selection.anchor
+        output.attendance_id = anchor.record.id if anchor.record else None
+        output.group_id = anchor.group.id
+        output.group_name = anchor.group.name
+        output.event_title = anchor.event.title
+        if anchor.result and anchor.result.status != ModerationStatus.rejected:
+            output.state = (
+                "pending" if anchor.result.status == ModerationStatus.pending else "imported"
+            )
+            status = "ожидает проверки" if output.state == "pending" else "подтверждён"
+            output.reason = (
+                f"Результат в событии «{anchor.event.title}» уже {status}. "
+                "Повторная отправка не требуется."
+            )
+            return output
     occupied = False
     for group, event in groups:
+        if group.id not in selection.allowed_groups:
+            continue
         if not group_has_started(group.start_time, event.date):
             continue
         participation = await get_group_participation(session, workout.user_id, group)
@@ -171,6 +199,7 @@ async def workout_out(session: AsyncSession, workout: ExternalWorkout) -> Workou
             occupied = True
             continue
         warnings = warnings_for(group, parsed)
+        warnings.extend(selection.warnings.get(group.id, []))
         if workout.sport != "running":
             warnings.append("Тип занятия — навигация/другое; требуется проверка модератором")
         output.candidates.append(
@@ -181,28 +210,45 @@ async def workout_out(session: AsyncSession, workout: ExternalWorkout) -> Workou
                 event_title=event.title,
                 distance_km=group.target_distance_km,
                 start_time=aware(group.start_time) if group.start_time else None,
-                recommended=not warnings_for(group, parsed),
+                recommended=not warnings_for(group, parsed)
+                and group.id not in selection.manual_groups,
                 warnings=warnings,
             )
         )
     if not output.candidates:
+        occupied = occupied or selection.has_existing
         output.state = "occupied" if occupied else "unmatched"
         output.reason = (
-            "Результат уже есть или вы участвуете в другой группе этого события"
+            "У вас уже есть участие в этом временном окне. "
+            "Для второго события нужна отдельная подходящая тренировка."
             if occupied
             else "Группы события ещё не стартовали"
         )
         return output
     output.can_submit = True
     if output.state != "rejected":
-        output.state = "ready" if len(output.candidates) == 1 else "choice"
+        output.state = (
+            "ready" if len(output.candidates) == 1 and not selection.manual_groups else "choice"
+        )
         output.reason = "Можно отправить на проверку. Участие в протоколе заранее не требуется."
+        if selection.anchor:
+            output.reason = (
+                f"Для события «{selection.anchor.event.title}» "
+                "уже есть участие или запись в группу. "
+                "Можно дополнить его тренировкой."
+            )
+        elif selection.manual_groups:
+            output.reason = (
+                "Есть пересечение с другой пробежкой. "
+                "Выберите группу вручную; результат проверит модератор."
+            )
     preferred = [c for c in output.candidates if c.recommended]
     selected = (
         preferred[0]
         if len(preferred) == 1
         else output.candidates[0]
         if len(output.candidates) == 1
+        and output.candidates[0].group_id not in selection.manual_groups
         else None
     )
     if selected:
@@ -211,6 +257,8 @@ async def workout_out(session: AsyncSession, workout: ExternalWorkout) -> Workou
             selected.group_name,
             selected.event_title,
         )
+    elif selection.manual_groups:
+        output.group_id = None
     return output
 
 
@@ -247,7 +295,10 @@ async def submit_workout(
 ) -> tuple[Result, str | None]:
     if workout.user_id != user.id:
         raise HTTPException(404, "Тренировка не найдена")
-    preview = await workout_out(session, workout)
+    # Different watch connections must not create parallel claims while the
+    # first request is saving. Recheck using the downloaded file after this lock.
+    await session.execute(select(User.id).where(User.id == user.id).with_for_update())
+    preview = await workout_out(session, workout, file.parsed)
     if not preview.can_submit or group_id not in {c.group_id for c in preview.candidates}:
         raise HTTPException(409, "Группа недоступна для отправки. Обновите список тренировок.")
     group = await session.get(Group, group_id)
