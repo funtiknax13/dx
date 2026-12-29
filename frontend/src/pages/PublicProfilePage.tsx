@@ -231,7 +231,7 @@ function AchievementBadge({ achievement }: { achievement: Achievement }) {
         </div>
       ) : (
         <p className="font-mono text-[0.6rem] uppercase tracking-wide text-clay">
-          {artwork_revealed ? 'Впереди' : `${threshold} DX · Пока не раскрыто`}
+          Впереди
         </p>
       )}
     </div>
