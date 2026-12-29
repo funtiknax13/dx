@@ -47,6 +47,9 @@ jobs:
     needs: [backend, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
     steps:
       - uses: actions/checkout@v4
 
@@ -65,19 +68,23 @@ jobs:
       - uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
-      - run: ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+      - name: Prepare SSH connection
+        run: bash .github/scripts/prepare-deploy-ssh.sh
 
       - name: Sync frontend build
         run: |
-          rsync -avz --delete frontend/dist/ \
-            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/srv/dh/frontend-dist/"
+          rsync -avz --delete \
+            -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3' \
+            frontend/dist/ "$DEPLOY_USER@$DEPLOY_HOST:/srv/dh/frontend-dist/"
 
       - name: Deploy backend
         run: |
           # The VPS is small enough that a transient SSH hiccup isn't rare —
           # one retry before failing the whole workflow.
           for attempt in 1 2; do
-            if ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" '
+            if ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+              -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+              "$DEPLOY_USER@$DEPLOY_HOST" '
               set -e
               cd /srv/dh
               git fetch origin main
