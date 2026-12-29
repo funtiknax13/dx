@@ -1,0 +1,146 @@
+import { useEffect, useRef, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { api } from '../api/client'
+import { km, recapCards, renderRecap } from '../lib/recapCards'
+import type { YearRecap } from '../lib/recapCards'
+import { useAuth } from '../auth/AuthContext'
+
+export function YearRecapPage() {
+  const { year = '2026' } = useParams()
+  const { user } = useAuth()
+  const [data, setData] = useState<YearRecap | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [index, setIndex] = useState(0)
+  const [image, setImage] = useState<{ url: string; file: File } | null>(null)
+  const [exportError, setExportError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [sharing, setSharing] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const touchX = useRef<number | null>(null)
+  const home = new URL('/', window.location.origin).href
+
+  useEffect(() => {
+    const oldTitle = document.title
+    document.title = `Твой ${year} с DX`
+    const robots = document.createElement('meta')
+    robots.name = 'robots'
+    robots.content = 'noindex, nofollow'
+    document.head.appendChild(robots)
+    return () => { document.title = oldTitle; robots.remove() }
+  }, [year])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    setData(null)
+    setIndex(0)
+    if (user) {
+      void api.get<YearRecap>(`/recap/${year}`, { signal: controller.signal }).then(value => {
+        if (!controller.signal.aborted) setData(value)
+      }).catch(e => {
+        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Не удалось загрузить итоги')
+      }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    }
+    return () => { controller.abort() }
+  }, [year, user, attempt])
+
+  useEffect(() => {
+    let active = true
+    let url = ''
+    setImage(null)
+    setExportError('')
+    setNotice('')
+    if (data) {
+      void renderRecap(data, index, home).then(blob => {
+        if (!active) return
+        url = URL.createObjectURL(blob)
+        setImage({ url, file: new File([blob], `DX-${data.year}-${data.runner.runner_id}-${index + 1}.png`, { type: 'image/png' }) })
+      }).catch(e => { if (active) setExportError(e instanceof Error ? e.message : 'Не удалось создать карточку') })
+    }
+    return () => { active = false; if (url) URL.revokeObjectURL(url) }
+  }, [data, index, home, attempt])
+
+  const download = () => {
+    if (!image) return
+    const a = document.createElement('a')
+    a.href = image.url
+    a.download = image.file.name
+    a.click()
+  }
+  const share = async () => {
+    if (!image || !data) return
+    setSharing(true)
+    setNotice('')
+    try {
+      const files = [image.file]
+      if (navigator.canShare?.({ files }) && navigator.share) {
+        await navigator.share({ files, title: `Мой ${year} с DX`, text: `Мой год с DX: ${data.runner.finishes} полных DX и ${km(data.runner.kilometers)} км.`, url: home })
+      } else {
+        download()
+        try {
+          await navigator.clipboard.writeText(home)
+          setNotice('Карточка сохранена, ссылка на главную скопирована. Прикрепи их к сообщению.')
+        } catch { setNotice('Карточка сохранена. Скопируй ссылку на главную ниже и добавь к сообщению.') }
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) {
+        setNotice('Не удалось отправить. Сохрани PNG и добавь ссылку на главную к сообщению.')
+      }
+    } finally { setSharing(false) }
+  }
+
+  const cards = data ? recapCards(data) : []
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 md:py-12">
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="mb-2 font-mono text-xs uppercase tracking-widest text-ink-600">Дай Хард · Чебоксары</p>
+          <h1 className="text-3xl font-black md:text-5xl">Твой {year} с DX</h1>
+        </div>
+      </div>
+      {loading && <p role="status" className="py-8 font-mono text-sm">Собираем итоги…</p>}
+      {error && <div role="alert" className="card p-6"><p>{error}</p><button className="btn-ghost mt-4" onClick={() => setAttempt(v => v + 1)}>Повторить</button></div>}
+      {data && <div className="grid items-start gap-7 md:grid-cols-[minmax(0,420px)_1fr]">
+        <div>
+          <div className="relative aspect-[9/16] overflow-hidden rounded-xl border border-ink/15 bg-paper-soft shadow-card"
+            onTouchStart={e => { touchX.current = e.changedTouches[0].clientX }}
+            onTouchEnd={e => {
+              if (touchX.current === null) return
+              const diff = e.changedTouches[0].clientX - touchX.current
+              if (Math.abs(diff) > 60) setIndex(i => Math.max(0, Math.min(cards.length - 1, i + (diff < 0 ? 1 : -1))))
+              touchX.current = null
+            }}>
+            {image ? <img src={image.url} alt={`${cards[index].title}. ${cards[index].number} ${cards[index].caption}. ${data.runner.name}. ${cards[index].lines.join(' ')}`} className="h-full w-full" />
+              : <div className="absolute inset-0 flex items-center justify-center p-8 text-center" role={exportError ? 'alert' : 'status'}>
+                {exportError || 'Готовим карточку…'}
+                {exportError && <button className="btn-ghost ml-2" onClick={() => setAttempt(v => v + 1)}>Повторить</button>}
+              </div>}
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <button className="btn-ghost" disabled={index === 0 || sharing} onClick={() => setIndex(i => i - 1)} aria-label="Предыдущая карточка">←</button>
+            <span className="font-mono text-sm" aria-live="polite">{index + 1} / {cards.length}</span>
+            <button className="btn-ghost" disabled={index === cards.length - 1 || sharing} onClick={() => setIndex(i => i + 1)} aria-label="Следующая карточка">→</button>
+          </div>
+        </div>
+        <div className="card p-6 md:sticky md:top-24">
+          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink-600">Итоги участника</p>
+          <h2 className="mb-3 text-2xl">{data.runner.name}</h2>
+          <p className="mb-6 text-sm leading-relaxed text-ink-600">Листай карточки и делись любимыми. Сохраняется изображение в полном качестве, со ссылкой на главную DX.</p>
+          <div className="flex flex-wrap gap-3">
+            <button className="btn-primary" disabled={!image || sharing} onClick={() => void share()}>{sharing ? 'Отправляем…' : 'Поделиться'}</button>
+            <button className="btn-ghost" disabled={!image || sharing} onClick={download}>Сохранить PNG</button>
+          </div>
+          <p className="mt-5 break-all text-xs text-ink-600">Ссылка для сообщения: <a className="underline" href={home}>{home}</a></p>
+          {notice && <p role="status" className="mt-4 text-sm leading-relaxed">{notice}</p>}
+          <p className="mt-6 border-t border-ink/10 pt-4 text-xs leading-relaxed text-ink-600">
+            По учтённым данным клуба на {data.through.split('-').reverse().join('.')}. {data.participants} участников с полными DX за год.
+            {!data.history_complete && ' Историю до запуска сайта ещё дополняем; итоги могут быть неполными.'}
+            {' '}Сравнение — по числу финишей, без учёта скорости. Совпадения по километрам — до десятых.
+          </p>
+        </div>
+      </div>}
+    </div>
+  )
+}

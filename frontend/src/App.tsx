@@ -21,6 +21,7 @@ import { PublicProfilePage } from './pages/PublicProfilePage'
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { WatchPilotPage } from './pages/WatchPilotPage'
+import { YearRecapPage } from './pages/YearRecapPage'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -79,6 +80,7 @@ export default function App() {
 
           {/* Protected */}
           <Route element={<ProtectedRoute />}>
+            <Route path="/recap/:year" element={<YearRecapPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/lab/garmin" element={<WatchPilotPage key="garmin" />} />
             <Route path="/lab/watches" element={<WatchPilotPage key="watches" />} />
