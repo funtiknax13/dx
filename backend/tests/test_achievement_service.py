@@ -11,6 +11,102 @@ from app.services.achievement_service import compute_achievements, get_latest_th
 from tests.factories import make_baseline, make_event_group, make_user
 
 
+@pytest.mark.parametrize(
+    "count,expected",
+    [
+        (4, None),
+        (5, 5),
+        (14, 5),
+        (15, 15),
+        (24, 15),
+        (25, 25),
+        (49, 25),
+        (50, 50),
+        (349, 300),
+        (350, 350),
+    ],
+)
+async def test_protocol_badges_include_early_milestones(session, count, expected):
+    runner = await make_user(session, "early-badge@example.com")
+    await make_baseline(session, runner, dx_count=count)
+    await session.commit()
+    badges = await get_latest_thresholds(session, [runner.id])
+    assert badges.get(runner.id) == expected
+    # Small early badges do not add unillustrated profile cards.
+    profile_awards = await compute_achievements(session, runner.id)
+    assert {e.threshold for e in profile_awards}.isdisjoint({5, 15})
+
+
+@pytest.mark.asyncio
+async def test_new_artwork_stays_hidden_until_one_runner_reaches_each_threshold(
+    session: AsyncSession,
+) -> None:
+    viewer = await make_user(session, "secret-viewer@example.com")
+    first = await make_user(session, "secret-first@example.com")
+    second = await make_user(session, "secret-second@example.com")
+    await make_baseline(session, first, dx_count=299)
+    await make_baseline(session, second, dx_count=100)
+    await session.commit()
+    entries = {e.threshold: e for e in await compute_achievements(session, viewer.id)}
+    assert 350 in entries
+    assert entries[250].artwork_revealed
+    assert not entries[300].artwork_revealed and not entries[350].artwork_revealed
+
+    await _dx_event(session, first, date(2026, 12, 20), first.id)
+    await session.commit()
+    entries = {e.threshold: e for e in await compute_achievements(session, viewer.id)}
+    assert entries[300].artwork_revealed and not entries[300].reached
+    assert not entries[350].artwork_revealed
+    own = {e.threshold: e for e in await compute_achievements(session, first.id)}
+    assert own[300].reached and own[300].artwork_revealed
+
+
+@pytest.mark.asyncio
+async def test_baseline_only_can_reveal_350_artwork_and_protocol_badge(
+    session: AsyncSession,
+) -> None:
+    first = await make_user(session, "secret-350@example.com")
+    viewer = await make_user(session, "secret-other@example.com")
+    await make_baseline(session, first, dx_count=350)
+    await session.commit()
+    entries = {e.threshold: e for e in await compute_achievements(session, viewer.id)}
+    assert entries[300].artwork_revealed and entries[350].artwork_revealed
+    assert not entries[350].reached
+    assert await get_latest_thresholds(session, [first.id]) == {first.id: 350}
+
+
+@pytest.mark.asyncio
+async def test_pending_self_report_does_not_reveal_artwork_before_approval(
+    session: AsyncSession,
+) -> None:
+    from sqlalchemy import select
+
+    from app.models.enums import ModerationStatus
+    from app.models.result import Result
+    from tests.factories import make_attendance_with_result
+
+    first = await make_user(session, "secret-pending@example.com")
+    viewer = await make_user(session, "secret-pending-viewer@example.com")
+    await make_baseline(session, first, dx_count=299)
+    _, group = await make_event_group(session, first)
+    record = await make_attendance_with_result(
+        session,
+        group,
+        first,
+        finish_status=FinishStatus.finished,
+        moderation=ModerationStatus.pending,
+        self_reported=True,
+    )
+    await session.commit()
+    entries = {e.threshold: e for e in await compute_achievements(session, viewer.id)}
+    assert not entries[300].artwork_revealed
+    result = await session.scalar(select(Result).where(Result.attendance_record_id == record.id))
+    result.status = ModerationStatus.approved
+    await session.commit()
+    entries = {e.threshold: e for e in await compute_achievements(session, viewer.id)}
+    assert entries[300].artwork_revealed
+
+
 async def _dx_event(session: AsyncSession, org, when: date, runner_id: int) -> None:
     event = Event(title=f"DX #{when.isoformat()}", date=when, created_by=org.id)
     session.add(event)

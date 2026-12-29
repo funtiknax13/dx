@@ -262,7 +262,9 @@ async def test_date_filter_uses_moscow_and_changed_types_refresh(
     )
     await session.commit()
     workout = await session.scalar(select(ExternalWorkout))
-    assert (await workout_service.workout_out(session, workout)).can_submit is False
+    preview = await workout_service.workout_out(session, workout)
+    assert preview.can_submit is True
+    assert any("cycling" in w for c in preview.candidates for w in c.warnings)
     summary = garmin_provider.summarize(rows()[0])
     await workout_service.store_workouts(
         session, user.id, "garmin", connection.account_id, [summary]

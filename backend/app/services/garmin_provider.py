@@ -135,7 +135,7 @@ def download(session_json: str, external_id: str) -> tuple[str, bytes, ParsedTra
                 dl_fmt=client.ActivityDownloadFormat.ORIGINAL,
             )
         )
-        parsed = parse_fit(content)
+        parsed = parse_fit(content, prefer_timer=True)
         return client.client.dumps(), content, parsed
     except GarminError:
         raise

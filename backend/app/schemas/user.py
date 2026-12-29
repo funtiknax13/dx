@@ -150,6 +150,7 @@ class ParticipationHistoryItem(BaseModel):
 class AchievementItem(BaseModel):
     threshold: int
     reached: bool
+    artwork_revealed: bool = True
     reached_at: date | None = None
     event_id: int | None = None
     event_title: str | None = None

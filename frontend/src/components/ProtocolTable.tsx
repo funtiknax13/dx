@@ -12,13 +12,29 @@ function medal(place?: number | null) {
   return 'bg-ink text-paper'
 }
 
+// Small, desaturated accents stay local to achievement chips. The number also
+// identifies the level, so the distinction never depends on colour alone.
+const achievementColours: Record<number, string> = {
+  5: 'bg-[#ECECE9] text-[#575750]',
+  15: 'bg-[#E6ECEF] text-[#445762]',
+  25: 'bg-[#E4ECE6] text-[#455F4D]',
+  50: 'bg-[#EEEAD6] text-[#625C35]',
+  100: 'bg-[#EDE2D6] text-[#765B3E]',
+  150: 'bg-[#ECDDD7] text-[#795447]',
+  200: 'bg-[#EBDDE0] text-[#774E57]',
+  250: 'bg-[#E6DDEB] text-[#675473]',
+  300: 'bg-[#DDE2ED] text-[#4C5A78]',
+  350: 'bg-[#353A37] text-paper',
+}
+
 function AchievementChip({ threshold }: { threshold: number }) {
   // A small square nods at the badge artwork's own square frame without
   // trying to render the (illegible at this size) full illustration.
   return (
     <span
-      className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-sm bg-ink px-1 font-display text-[0.55rem] leading-none text-paper"
+      className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-sm px-1 font-display text-[0.55rem] leading-none ring-1 ring-inset ring-ink/[0.08] ${achievementColours[threshold] ?? 'bg-ink text-paper'}`}
       title={`Достижение: ${threshold} DX`}
+      aria-label={`Достижение: ${threshold} полных DX`}
     >
       {threshold}
     </span>

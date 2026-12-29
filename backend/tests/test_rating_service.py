@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.timezone import today_msk
 from app.models.attendance import AttendanceRecord
 from app.models.enums import FinishStatus, Gender, ModerationStatus, UserRole
 from app.models.event import Event
@@ -527,9 +528,15 @@ async def test_self_reported_counts_once_approved(session: AsyncSession) -> None
 
 
 def test_next_milestone_sequence() -> None:
-    """25, 50, then every 50 after — 75/125/175/... are deliberately not
+    """5, 15, 25, 50, then every 50 after — 75/125/175/... are deliberately not
     milestones, per the organizers' chosen sequence."""
-    assert next_milestone(0) == 25
+    assert next_milestone(0) == 5
+    assert next_milestone(4) == 5
+    assert next_milestone(5) == 5
+    assert next_milestone(6) == 15
+    assert next_milestone(14) == 15
+    assert next_milestone(15) == 15
+    assert next_milestone(16) == 25
     assert next_milestone(23) == 25
     assert next_milestone(25) == 25
     assert next_milestone(26) == 50
@@ -553,7 +560,10 @@ async def test_milestone_candidates_within_two_finishes(session: AsyncSession) -
     none_yet = await make_user(session, "none-yet-ms1@example.com")
     await make_baseline(session, two_away, dx_count=23)
     await make_baseline(session, one_away, dx_count=24)
-    await make_baseline(session, at_it, dx_count=25)
+    await make_baseline(session, at_it, dx_count=24)
+    jubilee, group = await make_event_group(session, at_it)
+    jubilee.date = today_msk()
+    await _bare_attendance(session, group, at_it, finish_status=FinishStatus.finished)
     await make_baseline(session, far_away, dx_count=26)  # just past 25 -> next is 50
     await session.commit()
 
@@ -576,7 +586,10 @@ async def test_milestone_candidates_sorted_soonest_first(session: AsyncSession) 
     runner_0 = await make_user(session, "sort-ms2b@example.com")
     runner_1 = await make_user(session, "sort-ms2c@example.com")
     await make_baseline(session, runner_2, dx_count=48)
-    await make_baseline(session, runner_0, dx_count=50)
+    await make_baseline(session, runner_0, dx_count=49)
+    jubilee, group = await make_event_group(session, runner_0)
+    jubilee.date = today_msk()
+    await _bare_attendance(session, group, runner_0, finish_status=FinishStatus.finished)
     await make_baseline(session, runner_1, dx_count=49)
     await session.commit()
 

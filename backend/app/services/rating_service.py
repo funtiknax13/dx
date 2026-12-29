@@ -1,10 +1,12 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.timezone import today_msk
 from app.models.attendance import AttendanceRecord
 from app.models.enums import FinishStatus, Gender, ModerationStatus
 from app.models.event import Event
@@ -255,13 +257,17 @@ async def runner_finished_count(session: AsyncSession, runner_id: int, period: s
 
 
 def next_milestone(count: int) -> int:
-    """The next round "юбилейный" finish count at or above `count` — 25, 50,
+    """The next round "юбилейный" finish count at or above `count` — 5, 15, 25, 50,
     then every 50 after that (100, 150, 200, ...), per the organizers'
     chosen sequence (75/125/175/... are deliberately not milestones). Once
     a runner clears one by more than a finish, this naturally points at the
     *next* milestone up, which is why callers never need an explicit
     "+1, stop showing" cutoff — remaining just jumps back above the
     "approaching" window on its own."""
+    if count <= 5:
+        return 5
+    if count <= 15:
+        return 15
     if count <= 25:
         return 25
     if count <= 50:
@@ -280,13 +286,11 @@ class MilestoneEntry:
     remaining: int
 
 
-async def milestone_candidates(
-    session: AsyncSession, viewer_id: int | None = None
-) -> list[MilestoneEntry]:
-    """Runners within 2 finishes of their next milestone — close enough
-    that an organizer might want to plan something for that DX. Same
-    all-time finished-count metric as the community rating's "all" period
-    (including baseline carry-over), not a period-scoped figure."""
+async def _milestone_candidate_counts(
+    session: AsyncSession,
+    remaining: int | None = None,
+) -> list[tuple[int, int, int, int]]:
+    """(runner, finish count, milestone, remaining), with expired jubilees removed."""
     rows = await _bulk_ranking_rows(session)
     nearby = [
         (runner_id, row.finishes_all, next_milestone(row.finishes_all))
@@ -298,6 +302,55 @@ async def milestone_candidates(
         for runner_id, count, milestone in nearby
         if 0 <= milestone - count <= 2
     ]
+    if remaining is not None:
+        candidates = [c for c in candidates if c[3] == remaining]
+    reached_ids = [runner_id for runner_id, _, _, left in candidates if left == 0]
+    if reached_ids:
+        # A jubilee is the latest qualifying finish while the total equals its
+        # milestone. Pending self-reports, DNF and non-rating groups cannot extend
+        # its visibility; neither can re-uploading a protocol for an old event.
+        latest = dict(
+            (
+                await session.execute(
+                    select(AttendanceRecord.runner_id, func.max(Event.date))
+                    .select_from(AttendanceRecord)
+                    .join(Group, Group.id == AttendanceRecord.group_id)
+                    .join(Event, Event.id == Group.event_id)
+                    .outerjoin(Result, Result.attendance_record_id == AttendanceRecord.id)
+                    .where(
+                        AttendanceRecord.runner_id.in_(reached_ids),
+                        AttendanceRecord.finish_status == FinishStatus.finished,
+                        Group.counts_toward_rating.is_(True),
+                        counts_toward_rating(),
+                    )
+                    .group_by(AttendanceRecord.runner_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        today = today_msk()
+        cutoff = today - timedelta(days=14)
+        # A baseline alone has no jubilee event date, so it cannot establish a
+        # recent jubilee. The earned achievement itself remains in the profile.
+        candidates = [
+            c
+            for c in candidates
+            if c[3] != 0
+            or ((event_date := latest.get(c[0])) is not None and cutoff < event_date <= today)
+        ]
+    return candidates
+
+
+async def milestone_candidates(
+    session: AsyncSession, viewer_id: int | None = None
+) -> list[MilestoneEntry]:
+    """Upcoming jubilees and reached ones until the next finish or 14 days.
+
+    Uses the all-time rating metric, including baseline carry-over. Reached
+    milestones expire from their event date in Cheboksary, not the import date.
+    """
+    candidates = await _milestone_candidate_counts(session)
     if not candidates:
         return []
 
@@ -326,9 +379,4 @@ async def milestone_remaining_count(session: AsyncSession, remaining: int) -> in
     """Lean count (no User rows loaded) for the admin-tools nav badge — the
     organizer wants to know how many runners have exactly one finish left
     before their milestone."""
-    rows = await _bulk_ranking_rows(session)
-    return sum(
-        1
-        for row in rows.values()
-        if row.finishes_all > 0 and next_milestone(row.finishes_all) - row.finishes_all == remaining
-    )
+    return len(await _milestone_candidate_counts(session, remaining=remaining))

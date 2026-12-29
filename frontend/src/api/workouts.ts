@@ -16,6 +16,7 @@ export interface Workout {
   provider: string
   name: string
   activity_type: string
+  sport: string
   started_at: string | null
   distance_km: number | null
   duration_seconds: number | null
@@ -29,7 +30,36 @@ export interface Workout {
   candidates: WorkoutCandidate[]
 }
 
+export interface WorkoutPrepared {
+  token: string
+  ready: boolean
+  error: string | null
+  workout: Workout
+  distance_km: number | null
+  duration_seconds: number | null
+  elapsed_seconds: number | null
+  timer_seconds: number | null
+  duration_kind: 'timer' | 'elapsed' | 'summary'
+}
+
+export interface WorkoutSubmission {
+  group_id: number
+  preparation_token: string
+  distance_km: number
+  duration_seconds: number
+  full_distance: boolean
+  comment: string | null
+}
+
 export const workoutsApi = {
+  prepare: (id: number) => api.post<WorkoutPrepared>(`/pilot/workouts/${id}/prepare`),
+  submitPrepared: (id: number, data: WorkoutSubmission, images: File[], manual: boolean) => {
+    if (!manual) return api.post(`/pilot/workouts/${id}/submit`, data)
+    const form = new FormData()
+    Object.entries(data).forEach(([key, value]) => { if (value !== null) form.append(key, String(value)) })
+    images.forEach(image => form.append('images', image))
+    return api.post(`/pilot/workouts/${id}/submit-manual`, form)
+  },
   access: (token: string) => api.post<{ granted: boolean }>('/pilot/workouts/access', { token }),
   sync: (provider: string, older = false) => api.post<{
     provider: string; last_sync_at: string | null; has_more: boolean; received: number

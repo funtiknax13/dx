@@ -3,9 +3,11 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
-from app.models.enums import StaffPermission, UserRole
+from app.core.timezone import today_msk
+from app.models.attendance import AttendanceRecord
+from app.models.enums import FinishStatus, StaffPermission, UserRole
 from app.services.permissions_service import set_permissions
-from tests.factories import make_baseline, make_user
+from tests.factories import make_baseline, make_event_group, make_user
 
 
 async def _login(client: AsyncClient, user_id: int) -> None:
@@ -44,7 +46,17 @@ async def test_milestones_page_lists_runners_bucketed_by_remaining(
     at_it = await make_user(session, "at-it-admintools1@example.com")
     await make_baseline(session, one_away, dx_count=24)
     await make_baseline(session, two_away, dx_count=23)
-    await make_baseline(session, at_it, dx_count=25)
+    await make_baseline(session, at_it, dx_count=24)
+    jubilee, group = await make_event_group(session, admin)
+    jubilee.date = today_msk()
+    session.add(
+        AttendanceRecord(
+            runner_id=at_it.id,
+            group_id=group.id,
+            raw_name="Runner",
+            finish_status=FinishStatus.finished,
+        )
+    )
     await session.commit()
     await _login(client, admin.id)
 

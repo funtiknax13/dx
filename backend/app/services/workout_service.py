@@ -3,7 +3,9 @@
 No vendor APIs, credentials or automatic approval in this module.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -103,6 +105,7 @@ async def workout_out(
         provider=workout.provider,
         name=workout.name,
         activity_type=workout.activity_type,
+        sport=workout.sport,
         started_at=aware(started_at) if started_at else None,
         distance_km=distance_km,
         duration_seconds=duration_seconds,
@@ -139,9 +142,6 @@ async def workout_out(
         else:
             output.state, output.reason = "replaced", "Заявка была заменена или удалена"
             return output
-    if workout.sport not in {"running", "navigation", "other"}:
-        output.reason = "Этот тип занятия не подходит для заявки на беговое событие"
-        return output
     if not started_at or not distance_km or not duration_seconds:
         return output
     started = aware(started_at)
@@ -167,7 +167,7 @@ async def workout_out(
             else "В этот день нет созданного события"
         )
         return output
-    parsed = ParsedTrack(distance_km, duration_seconds, started)
+    parsed = parsed or ParsedTrack(distance_km, duration_seconds, started)
     selection = await select_workout_groups(session, workout.user_id, parsed, groups)
     if selection.anchor:
         anchor = selection.anchor
@@ -201,7 +201,7 @@ async def workout_out(
         warnings = warnings_for(group, parsed)
         warnings.extend(selection.warnings.get(group.id, []))
         if workout.sport != "running":
-            warnings.append("Тип занятия — навигация/другое; требуется проверка модератором")
+            warnings.append(f"Тип занятия: {workout.activity_type}. Требуется проверка модератором")
         output.candidates.append(
             WorkoutCandidate(
                 group_id=group.id,
@@ -292,6 +292,13 @@ async def submit_workout(
     group_id: int,
     file: WorkoutFile,
     comment: str | None = None,
+    *,
+    distance_km: float | None = None,
+    duration_seconds: int | None = None,
+    full_distance: bool = False,
+    manual: bool = False,
+    screenshots: list[str] | None = None,
+    evidence: dict[str, Any] | None = None,
 ) -> tuple[Result, str | None]:
     if workout.user_id != user.id:
         raise HTTPException(404, "Тренировка не найдена")
@@ -305,7 +312,18 @@ async def submit_workout(
     assert group is not None
     event = await session.get(Event, group.event_id)
     assert event is not None
-    parsed = file.parsed
+    original = file.parsed
+    final_distance = (
+        group.target_distance_km
+        if full_distance
+        else (distance_km if distance_km is not None else original.distance_km)
+    )
+    final_duration = duration_seconds if duration_seconds is not None else original.duration_seconds
+    distance_changed = abs(final_distance - original.distance_km) > 0.0001
+    time_changed = final_duration != original.duration_seconds
+    if (manual or distance_changed or time_changed) and final_duration / final_distance < 90:
+        raise HTTPException(422, "Проверьте время в формате Ч:ММ:СС: указан слишком быстрый темп.")
+    parsed = replace(original, distance_km=final_distance, duration_seconds=final_duration)
     if not parsed.start_time or aware(parsed.start_time).astimezone(EVENT_TZ).date() != event.date:
         raise HTTPException(409, "Дата исходного файла не совпадает с датой выбранного события")
     if not group_has_started(group.start_time, event.date):
@@ -322,7 +340,7 @@ async def submit_workout(
     )
     if existing is not None and existing.status != ModerationStatus.rejected:
         raise HTTPException(409, "Результат уже отправлен или подтверждён")
-    path = save_track_bytes(file.content, file.extension, "workouts")
+    path = None if manual else save_track_bytes(file.content, file.extension, "workouts")
     previous_file = existing.source_file if existing else None
     try:
         result = await upsert_result(
@@ -330,14 +348,47 @@ async def submit_workout(
             record,
             group,
             parsed,
-            ResultSource.file,
+            ResultSource.manual if manual else ResultSource.file,
             path,
             overwrite=existing is not None,
             force_moderation=True,
             external_workout_id=workout.id,
             delete_replaced_file=False,
             comment=(comment or "").strip() or None,
+            screenshots=screenshots,
+            update_screenshots=manual,
         )
+        result.measured_distance_km = None if manual else original.distance_km
+        result.watch_evidence = {
+            **(evidence or {}),
+            "original_distance_km": None if manual else original.distance_km,
+            "original_duration_seconds": None if manual else original.duration_seconds,
+            "elapsed_seconds": original.elapsed_seconds,
+            "timer_seconds": original.timer_seconds,
+            "duration_kind": original.duration_kind,
+            "submitted_distance_km": final_distance,
+            "submitted_duration_seconds": final_duration,
+            "full_distance": full_distance,
+            "distance_changed": distance_changed if not manual else False,
+            "time_changed": time_changed if not manual else False,
+            "manual_fallback": manual,
+        }
+        notes = []
+        if full_distance:
+            notes.append("Участник нажал «Пробежал всю дистанцию»: подставлена дистанция группы.")
+        if distance_changed and not manual:
+            notes.append(
+                f"Участник изменил дистанцию: {original.distance_km:g} → {final_distance:g} км."
+            )
+        if time_changed and not manual:
+            notes.append(
+                f"Участник изменил время: {original.duration_seconds} → {final_duration} секунд."
+            )
+        if manual:
+            notes.append("Файл не прочитан. Участник отправил результат вручную.")
+        if workout.sport != "running":
+            notes.append(f"Небеговой или неопределённый тип занятия: {workout.activity_type}.")
+        result.watch_evidence["notes"] = notes
         workout.attendance_id = record.id
         await session.flush()
         return result, previous_file

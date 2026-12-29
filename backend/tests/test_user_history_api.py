@@ -160,6 +160,10 @@ async def test_public_profile_never_locked_for_own_profile(
     assert body["lock_reason"] is None
     assert body["rating"] == 0
 
+    badges = {a["threshold"]: a for a in body["achievements"]}
+    assert not badges[300]["artwork_revealed"]
+    assert not badges[350]["artwork_revealed"]
+
 
 @pytest.mark.asyncio
 async def test_public_profile_unlocked_for_complete_viewer(

@@ -70,6 +70,16 @@ export function WatchPilotPage({ provider = 'garmin' }: { provider?: WatchProvid
     }
   }
 
+  async function prepareWorkout(id: number) {
+    if (inFlight.current) throw new Error('Дождитесь завершения текущего действия')
+    inFlight.current = true
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try { return await workoutsApi.prepare(id) }
+    finally { inFlight.current = false; setBusy(false) }
+  }
+
   const connect = (event: FormEvent) => {
     event.preventDefault()
     const value = password
@@ -107,6 +117,7 @@ export function WatchPilotPage({ provider = 'garmin' }: { provider?: WatchProvid
           <nav aria-label="Производитель часов" className="mt-6 flex flex-wrap gap-3">
             {(Object.keys(watchNames) as WatchProvider[]).map((value) => (
               <Link key={value} to={`/lab/${value}`} aria-current={value === provider ? 'page' : undefined}
+                aria-disabled={busy} onClick={(event) => { if (busy) event.preventDefault() }}
                 className={`chip ${value === provider ? 'bg-volt text-ink' : 'bg-paper/10 text-paper'}`}>
                 {watchNames[value]}
               </Link>
@@ -189,9 +200,10 @@ export function WatchPilotPage({ provider = 'garmin' }: { provider?: WatchProvid
 
         <WorkoutInbox workouts={activities} connected={status.connected} hasMore={status.has_more}
           busy={busy} error={error}
+          onPrepare={prepareWorkout}
           onLoadOlder={() => void perform(() => workoutsApi.sync(provider, true), 'Загружены более старые тренировки.')}
-          onSubmit={(id, groupId, comment) => perform(
-            () => workoutsApi.submit(id, groupId, comment), 'Тренировка отправлена на модерацию.',
+          onSubmit={(id, payload, images, manual) => perform(
+            () => workoutsApi.submitPrepared(id, payload, images, manual), 'Тренировка отправлена на модерацию.',
           )} />
       </div>
     </article>

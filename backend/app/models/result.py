@@ -52,6 +52,7 @@ class Result(Base, TimestampMixin):
     # run and the group (GPS dropped out, ran to the start from home, etc.) — the
     # moderator sees it when deciding whether to trust an off-target result.
     comment: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    watch_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     # Extracted from file when possible (JSON): track points, elevation profile, FIT telemetry.
     track_points: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)

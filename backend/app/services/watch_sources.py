@@ -30,6 +30,8 @@ async def connected_account(
     session: AsyncSession,
     user_id: int,
     provider: str,
+    *,
+    require_session: bool = True,
 ) -> WatchConnection:
     if provider not in {"garmin", "suunto", "coros"}:
         raise HTTPException(404, "Источник тренировок пока не подключён")
@@ -47,6 +49,8 @@ async def connected_account(
             )
             .with_for_update()
         )
-    if connection is None or not connection.encrypted_session or not connection.account_id:
+    if connection is None or not connection.account_id or (
+        require_session and not connection.encrypted_session
+    ):
         raise HTTPException(409, "Сначала подключите аккаунт часов")
     return connection

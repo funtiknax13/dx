@@ -174,6 +174,28 @@
           <p>{{ r.comment }}</p>
         </div>
         {% endif %}
+        {% if r.watch_evidence %}
+        {% set evidence = r.watch_evidence %}
+        {% macro watch_time(seconds) -%}
+          {%- if seconds is not none -%}{{ seconds // 3600 }}:{{ '%02d'|format((seconds % 3600) // 60) }}:{{ '%02d'|format(seconds % 60) }}{%- else -%}—{%- endif -%}
+        {%- endmacro %}
+        <div class="rcomment">
+          <h4>Исходные данные и результат на зачёт</h4>
+          <table style="width:100%;font-size:12px;">
+            <thead><tr><th>Показатель</th><th>Исходное</th><th>На зачёт</th></tr></thead>
+            <tbody>
+              <tr><td>Дистанция файла</td><td>{{ ('%.3f'|format(evidence.original_distance_km) ~ ' км') if evidence.original_distance_km is not none else '—' }}</td><td>{{ '%.3f'|format(r.distance_km) }} км</td></tr>
+              <tr><td>Время {{ 'без пауз' if evidence.duration_kind == 'timer' else '(без сведений о паузах)' }}</td><td>{{ watch_time(evidence.original_duration_seconds) }}</td><td>{{ watch_time(r.duration_seconds) }}</td></tr>
+              <tr><td>Общее время</td><td>{{ watch_time(evidence.elapsed_seconds) }}</td><td>—</td></tr>
+              <tr><td>Таймер без пауз</td><td>{{ watch_time(evidence.timer_seconds) }}</td><td>—</td></tr>
+              {% if evidence.distance_km is defined %}<tr><td>Дистанция карточки часов</td><td>{{ evidence.distance_km }} км</td><td>—</td></tr>{% endif %}
+              {% if evidence.duration_seconds is defined %}<tr><td>Время карточки часов</td><td>{{ watch_time(evidence.duration_seconds) }}</td><td>—</td></tr>{% endif %}
+            </tbody>
+          </table>
+          {% for note in evidence.notes %}<p>{{ note }}</p>{% endfor %}
+          {% if evidence.file_error %}<p>Ошибка получения файла: {{ evidence.file_error }}</p>{% endif %}
+        </div>
+        {% endif %}
       </div>
 
       <div>

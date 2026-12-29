@@ -30,12 +30,14 @@ from app.models.support import SupportMessage, SupportTicket
 from app.models.survey import Survey, SurveyAnswer, SurveyQuestion, SurveyResponse
 from app.models.user import User
 from app.models.watch_connection import WatchAccountConnection
+from app.models.workout_preparation import WorkoutPreparation
 
 __all__ = [
     "Base",
     "ExternalWorkout",
     "WatchPilotAccess",
     "WatchAccountConnection",
+    "WorkoutPreparation",
     "GarminConnection",
     "GarminActivity",
     "User",

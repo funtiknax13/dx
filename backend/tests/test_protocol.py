@@ -239,7 +239,7 @@ async def test_protocol_entry_includes_latest_achievement(
 ) -> None:
     from app.services import achievement_service
 
-    monkeypatch.setattr(achievement_service, "ACHIEVEMENT_MILESTONES", [1, 2])
+    monkeypatch.setattr(achievement_service, "PROTOCOL_ACHIEVEMENT_MILESTONES", [1, 2])
 
     org = await make_user(session, "org-badge@example.com", UserRole.organizer)
     runner = await make_user(session, "runner-badge@example.com")

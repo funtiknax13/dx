@@ -105,6 +105,8 @@ export interface PublicProfile {
 export interface Achievement {
   threshold: number
   reached: boolean
+  /** New artwork opens for everyone once an athlete reaches its milestone. */
+  artwork_revealed: boolean
   reached_at?: string | null
   event_id?: number | null
   event_title?: string | null

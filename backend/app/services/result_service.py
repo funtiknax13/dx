@@ -86,6 +86,7 @@ async def upsert_result(
     result.finish_status = outcome.finish_status
     result.status = outcome.moderation_status
     result.external_workout_id = external_workout_id
+    result.watch_evidence = None
     if force_moderation:
         # Connected devices provide evidence, not proof of attending a DH event.
         result.status = ModerationStatus.pending

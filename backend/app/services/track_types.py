@@ -13,6 +13,9 @@ class ParsedTrack:
     track_points: list[dict[str, Any]] = field(default_factory=list)
     elevation_profile: list[dict[str, Any]] = field(default_factory=list)
     telemetry: dict[str, Any] | None = None
+    elapsed_seconds: int | None = None
+    timer_seconds: int | None = None
+    duration_kind: str = "elapsed"
 
     @property
     def pace_seconds_per_km(self) -> float:

@@ -9,11 +9,16 @@ from app.models.enums import FinishStatus
 from app.models.event import Event
 from app.models.group import Group
 from app.models.result import Result
+from app.models.runner_baseline import RunnerBaseline
+from app.models.user import User
 from app.services.baseline_service import get_baseline, get_baselines
 from app.services.rating_service import counts_toward_rating
 
 # Full-DX-count thresholds shown as milestone badges.
-ACHIEVEMENT_MILESTONES: list[int] = [25, 50, 100, 150, 200, 250, 300]
+ACHIEVEMENT_MILESTONES: list[int] = [25, 50, 100, 150, 200, 250, 300, 350]
+# Early milestones are small protocol badges; illustrated profile awards start at 25.
+PROTOCOL_ACHIEVEMENT_MILESTONES: list[int] = [5, 15, *ACHIEVEMENT_MILESTONES]
+SECRET_ARTWORK_MILESTONES = frozenset({300, 350})
 
 
 @dataclass
@@ -23,6 +28,37 @@ class AchievementEntry:
     reached_at: date | None
     event_id: int | None
     event_title: str | None
+    artwork_revealed: bool = True
+
+
+async def _community_max_finishes(session: AsyncSession) -> int:
+    """Use the same approved/organizer-confirmed finishes and carry-over as badges.
+
+    Joining from users includes baseline-only athletes without a tracked attendance.
+    This reveals artwork globally without exposing the first recipient's identity.
+    """
+    finishes = (
+        select(AttendanceRecord.runner_id, func.count(AttendanceRecord.id).label("total"))
+        .join(Group, Group.id == AttendanceRecord.group_id)
+        .outerjoin(Result, Result.attendance_record_id == AttendanceRecord.id)
+        .where(
+            AttendanceRecord.runner_id.is_not(None),
+            AttendanceRecord.finish_status == FinishStatus.finished,
+            Group.counts_toward_rating.is_(True),
+            counts_toward_rating(),
+        )
+        .group_by(AttendanceRecord.runner_id)
+        .subquery()
+    )
+    total = await session.scalar(
+        select(
+            func.max(func.coalesce(finishes.c.total, 0) + func.coalesce(RunnerBaseline.dx_count, 0))
+        )
+        .select_from(User)
+        .outerjoin(finishes, finishes.c.runner_id == User.id)
+        .outerjoin(RunnerBaseline, RunnerBaseline.runner_id == User.id)
+    )
+    return total or 0
 
 
 async def compute_achievements(
@@ -95,6 +131,12 @@ async def compute_achievements(
                     event_title=None,
                 )
             )
+    if SECRET_ARTWORK_MILESTONES.intersection(milestones):
+        community_max = await _community_max_finishes(session)
+        for entry in entries:
+            entry.artwork_revealed = (
+                entry.threshold not in SECRET_ARTWORK_MILESTONES or community_max >= entry.threshold
+            )
     return entries
 
 
@@ -108,7 +150,7 @@ async def get_latest_thresholds(
     carry-over count, same as compute_achievements."""
     if not runner_ids:
         return {}
-    milestones = ACHIEVEMENT_MILESTONES if milestones is None else milestones
+    milestones = PROTOCOL_ACHIEVEMENT_MILESTONES if milestones is None else milestones
     rows = await session.execute(
         select(AttendanceRecord.runner_id, func.count(AttendanceRecord.id))
         .join(Group, Group.id == AttendanceRecord.group_id)

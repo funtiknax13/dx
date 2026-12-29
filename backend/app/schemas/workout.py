@@ -30,6 +30,7 @@ class WorkoutOut(BaseModel):
     provider: str
     name: str
     activity_type: str
+    sport: str = "unknown"
     started_at: datetime | None
     distance_km: float | None
     duration_seconds: int | None
@@ -46,6 +47,22 @@ class WorkoutOut(BaseModel):
 class WorkoutSubmit(BaseModel):
     group_id: int = Field(gt=0)
     comment: str | None = Field(default=None, max_length=1000)
+    preparation_token: str | None = Field(default=None, max_length=36)
+    distance_km: float | None = Field(default=None, gt=0, le=1000, allow_inf_nan=False)
+    duration_seconds: int | None = Field(default=None, gt=0, lt=2**31)
+    full_distance: bool = False
+
+
+class WorkoutPrepared(BaseModel):
+    token: str
+    ready: bool
+    error: str | None = None
+    workout: WorkoutOut
+    distance_km: float | None = None
+    duration_seconds: int | None = None
+    elapsed_seconds: int | None = None
+    timer_seconds: int | None = None
+    duration_kind: str = "elapsed"
 
 
 class WorkoutSubmitted(BaseModel):

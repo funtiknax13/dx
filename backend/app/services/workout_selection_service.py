@@ -146,9 +146,11 @@ def _overlaps(anchor: ParticipationAnchor, track: ParsedTrack) -> bool:
     if not start or not track.start_time:
         return False
     left = _utc(start)
-    right = left + timedelta(seconds=anchor.result.duration_seconds)
+    evidence = anchor.result.watch_evidence or {}
+    elapsed = evidence.get("elapsed_seconds") or anchor.result.duration_seconds
+    right = left + timedelta(seconds=elapsed)
     track_start = _utc(track.start_time)
-    track_end = track_start + timedelta(seconds=track.duration_seconds)
+    track_end = track_start + timedelta(seconds=track.elapsed_seconds or track.duration_seconds)
     return max(left, track_start) < min(right, track_end)
 
 

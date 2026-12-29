@@ -50,6 +50,7 @@ interface RawHistoryItem {
 interface RawAchievement {
   threshold: number
   reached: boolean
+  artwork_revealed?: boolean
   reached_at?: string | null
   event_id?: number | null
   event_title?: string | null
@@ -162,6 +163,7 @@ function mapAchievement(raw: RawAchievement): Achievement {
   return {
     threshold: raw.threshold,
     reached: raw.reached,
+    artwork_revealed: raw.artwork_revealed ?? true,
     reached_at: raw.reached_at ?? null,
     event_id: raw.event_id ?? null,
     event_title: raw.event_title ?? null,

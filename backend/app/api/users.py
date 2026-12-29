@@ -336,6 +336,7 @@ async def public_profile(user_id: int, session: SessionDep, viewer: OptionalUser
             AchievementItem(
                 threshold=a.threshold,
                 reached=a.reached,
+                artwork_revealed=a.artwork_revealed,
                 reached_at=a.reached_at,
                 event_id=a.event_id,
                 event_title=a.event_title,

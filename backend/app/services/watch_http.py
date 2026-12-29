@@ -109,7 +109,7 @@ def fit_file(content: bytes) -> WorkoutFile:
                     content = source.read(limit + 1)
         if len(content) > limit or content[8:12] != b".FIT":
             raise WatchProviderError("Сервис часов не вернул FIT-файл тренировки.", 400)
-        parsed = parse_fit(content)
+        parsed = parse_fit(content, prefer_timer=True)
     except (BadZipFile, RuntimeError, OSError, ValueError):
         raise WatchProviderError("Не удалось прочитать файл тренировки.", 400) from None
     return WorkoutFile(content, ".fit", parsed)

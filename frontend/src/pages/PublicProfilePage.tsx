@@ -185,7 +185,7 @@ export function PublicProfilePage() {
 }
 
 function AchievementBadge({ achievement }: { achievement: Achievement }) {
-  const { threshold, reached, reached_at, event_title } = achievement
+  const { threshold, reached, reached_at, event_title, artwork_revealed } = achievement
   const image = ACHIEVEMENT_BADGE_IMAGES[threshold]
   return (
     <div
@@ -194,11 +194,16 @@ function AchievementBadge({ achievement }: { achievement: Achievement }) {
       }`}
     >
       {image ? (
-        <img
-          src={image}
-          alt={`Достижение: ${threshold} DX`}
-          className={`h-24 w-auto shrink-0 ${reached ? '' : 'opacity-30 grayscale'}`}
-        />
+        <div className="relative grid h-24 w-full place-items-center overflow-hidden"
+          title={artwork_revealed ? undefined : 'Откроется, когда кто-нибудь достигнет этого рубежа'}>
+          <img
+            src={image}
+            alt={artwork_revealed ? `Достижение: ${threshold} DX` : `Скрытое достижение: ${threshold} DX`}
+            draggable={false}
+            className={`h-24 w-auto shrink-0 ${!artwork_revealed ? 'blur-md opacity-40 select-none' : reached ? '' : 'opacity-30 grayscale'}`}
+          />
+          {!artwork_revealed && <span aria-hidden="true" className="absolute font-display text-2xl text-ink/60">?</span>}
+        </div>
       ) : (
         <div
           className={`grid h-16 w-16 shrink-0 place-items-center rounded-full border-4 font-display text-2xl tabular ${
@@ -225,7 +230,9 @@ function AchievementBadge({ achievement }: { achievement: Achievement }) {
           )}
         </div>
       ) : (
-        <p className="font-mono text-[0.6rem] uppercase tracking-wide text-clay">Впереди</p>
+        <p className="font-mono text-[0.6rem] uppercase tracking-wide text-clay">
+          {artwork_revealed ? 'Впереди' : `${threshold} DX · Пока не раскрыто`}
+        </p>
       )}
     </div>
   )
