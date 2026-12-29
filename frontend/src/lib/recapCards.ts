@@ -1,6 +1,5 @@
 import logoDark from '../assets/brand/logo-full-dark.png'
 import logoLight from '../assets/brand/logo-full-light.png'
-import mark from '../assets/brand/logo-mark-square.png'
 
 export interface RecapRunner {
   runner_id: number
@@ -95,7 +94,7 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
     document.fonts.load('800 49px Montserrat', data.runner.name),
   ])
   const dark = index === 0 || index === 6
-  const [logo, dx] = await Promise.all([loadImage(dark ? logoLight : logoDark), loadImage(mark)])
+  const logo = await loadImage(dark ? logoLight : logoDark)
   const canvas = document.createElement('canvas')
   canvas.width = 1080
   canvas.height = 1920
@@ -111,8 +110,8 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
   ctx.strokeRect(26, 26, 1028, 1868)
   ctx.lineWidth = 1
   ctx.strokeRect(42, 42, 996, 1836)
-  ctx.drawImage(logo, 90, 92, 520, 520 * logo.height / logo.width)
-  ctx.drawImage(dx, 878, 92, 112, 112)
+  ctx.drawImage(logo, 280, 92, 520, 520 * logo.height / logo.width)
+  ctx.textAlign = 'center'
 
   const text = (value: string, y: number, size = 40, weight = 600, color = ink, mono = false) => {
     ctx.fillStyle = color
@@ -122,7 +121,7 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
       size -= 1
       ctx.font = `${weight} ${size}px ${mono ? '"JetBrains Mono"' : 'Montserrat'}`
     }
-    ctx.fillText(value, 90, y)
+    ctx.fillText(value, canvas.width / 2, y)
   }
   const wrapLines = (value: string, size: number) => {
     ctx.font = `500 ${size}px Montserrat`
@@ -139,15 +138,15 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
     lines.push(line)
     return lines
   }
-  text(data.is_invitation ? `ДАЙ ХАРД  /  ${data.year + 1}`
+  text(data.is_invitation ? `DАЙ ХАРD  /  ${data.year + 1}`
     : `ИТОГИ ГОДА  /  ${data.year}  /  ${String(index + 1).padStart(2, '0')}`, 290, 25, 500, muted, true)
   const card = recapCards(data)[index]
   text(card.title, 400, 48, 900)
   text(card.number ?? '', 760, 250, 900)
   text(card.caption ?? '', 840, 30, 600, muted, true)
   ctx.beginPath()
-  ctx.moveTo(90, 905)
-  ctx.lineTo(990, 905)
+  ctx.moveTo(360, 905)
+  ctx.lineTo(720, 905)
   ctx.stroke()
   text(data.is_invitation ? 'Начнём год вместе?' : data.runner.name, 995, 49, 800)
   let bodySize = 34
@@ -188,7 +187,7 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
   }
   ctx.restore()
   const fullYear = data.through.endsWith('12-31')
-  text(data.is_invitation ? 'ДАЙ ХАРД · ЧЕБОКСАРЫ'
+  text(data.is_invitation ? 'DАЙ ХАРD · ЧЕБОКСАРЫ'
     : fullYear ? 'ПО УЧТЁННЫМ ДАННЫМ КЛУБА' : `ПО ДАННЫМ НА ${data.through.split('-').reverse().join('.')}`,
     1710, 21, 500, muted, true)
   if (!data.is_invitation && !data.history_complete) text('Историю до запуска сайта ещё дополняем.', 1750, 23, 500, muted)

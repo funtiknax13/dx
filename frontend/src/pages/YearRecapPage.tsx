@@ -99,9 +99,9 @@ export function YearRecapPage() {
   const cards = data ? recapCards(data) : []
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:py-12">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-7 text-center">
         <div>
-          <p className="mb-2 font-mono text-xs uppercase tracking-widest text-ink-600">Дай Хард · Чебоксары</p>
+          <p className="mb-2 font-mono text-xs uppercase tracking-widest text-ink-600">DАЙ ХАРD · Чебоксары</p>
           <h1 className="text-3xl font-black md:text-5xl">Твой {year} с DX</h1>
         </div>
       </div>
@@ -129,14 +129,14 @@ export function YearRecapPage() {
             <button className="btn-ghost" disabled={index === cards.length - 1 || sharing} onClick={() => setIndex(i => i + 1)} aria-label="Следующая карточка">→</button>
           </div>}
         </div>
-        <div className="card p-6 md:sticky md:top-24">
+        <div className="card p-6 text-center md:sticky md:top-24">
           <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink-600">{data.is_invitation ? 'Всё начинается со старта' : 'Итоги участника'}</p>
-          <h2 className="mb-3 text-2xl">{data.runner.name}</h2>
+          <h2 className="mb-3 break-words text-2xl">{data.runner.name}</h2>
           <p className="mb-6 text-sm leading-relaxed text-ink-600">{data.is_invitation
             ? `За ${data.year} год пока нет подтверждённых полных DX. А впереди — новые старты! Поделись приглашением с друзьями и приходи бежать вместе.`
             : 'Листай карточки и делись любимыми. Сохраняется изображение в полном качестве, со ссылкой на главную DX.'}</p>
           {data.is_invitation && <Link className="btn-primary mb-4" to="/events">Посмотреть события</Link>}
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap justify-center gap-3">
             <button className="btn-primary" disabled={!image || sharing} onClick={() => void share()}>{sharing ? 'Отправляем…' : 'Поделиться'}</button>
             <button className="btn-ghost" disabled={!image || sharing} onClick={download}>Сохранить PNG</button>
           </div>
