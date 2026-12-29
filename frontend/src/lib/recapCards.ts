@@ -10,6 +10,7 @@ export interface RecapRunner {
 }
 
 export interface YearRecap {
+  is_invitation: boolean
   year: number
   through: string
   runner: RecapRunner
@@ -30,6 +31,11 @@ export interface RecapCard { title: string; lines: string[]; number?: string; ca
 export const km = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 
 export function recapCards(data: YearRecap): RecapCard[] {
+  if (data.is_invitation) return [{
+    title: 'ВРЕМЯ ДЛЯ DX', number: String(data.year + 1), caption: 'БЕЖАТЬ. ОБЩАТЬСЯ. БЫТЬ ВМЕСТЕ.',
+    lines: ['Большие истории начинаются', 'с одного воскресенья.',
+      'Первый старт или возвращение —', 'приходи бежать с нами.'],
+  }]
   const { runner: r } = data
   const earned = data.earned_milestones[data.earned_milestones.length - 1]
   const peers = data.same_finishes.map(p => `${p.name} · ${km(p.kilometers)} км`)
@@ -133,7 +139,8 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
     lines.push(line)
     return lines
   }
-  text(`ИТОГИ ГОДА  /  ${data.year}  /  ${String(index + 1).padStart(2, '0')}`, 290, 25, 500, muted, true)
+  text(data.is_invitation ? `ДАЙ ХАРД  /  ${data.year + 1}`
+    : `ИТОГИ ГОДА  /  ${data.year}  /  ${String(index + 1).padStart(2, '0')}`, 290, 25, 500, muted, true)
   const card = recapCards(data)[index]
   text(card.title, 400, 48, 900)
   text(card.number ?? '', 760, 250, 900)
@@ -142,7 +149,7 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
   ctx.moveTo(90, 905)
   ctx.lineTo(990, 905)
   ctx.stroke()
-  text(data.runner.name, 995, 49, 800)
+  text(data.is_invitation ? 'Начнём год вместе?' : data.runner.name, 995, 49, 800)
   let bodySize = 34
   let paragraphs = card.lines.map(line => wrapLines(line, bodySize))
   const bodyHeight = () => paragraphs.reduce((height, lines) => height + lines.length * bodySize * 1.5 + 10, 0)
@@ -181,9 +188,10 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
   }
   ctx.restore()
   const fullYear = data.through.endsWith('12-31')
-  text(fullYear ? 'ПО УЧТЁННЫМ ДАННЫМ КЛУБА' : `ПО ДАННЫМ НА ${data.through.split('-').reverse().join('.')}`,
+  text(data.is_invitation ? 'ДАЙ ХАРД · ЧЕБОКСАРЫ'
+    : fullYear ? 'ПО УЧТЁННЫМ ДАННЫМ КЛУБА' : `ПО ДАННЫМ НА ${data.through.split('-').reverse().join('.')}`,
     1710, 21, 500, muted, true)
-  if (!data.history_complete) text('Историю до запуска сайта ещё дополняем.', 1750, 23, 500, muted)
+  if (!data.is_invitation && !data.history_complete) text('Историю до запуска сайта ещё дополняем.', 1750, 23, 500, muted)
   text(home.replace(/^https?:\/\//, '').replace(/\/$/, ''), 1820, 28, 600, ink, true)
   return new Promise((resolve, reject) => canvas.toBlob(
     blob => blob ? resolve(blob) : reject(new Error('Не удалось сохранить карточку. Попробуй ещё раз.')), 'image/png',

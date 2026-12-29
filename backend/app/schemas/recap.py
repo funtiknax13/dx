@@ -11,6 +11,7 @@ class RecapRunner(BaseModel):
 
 
 class YearRecap(BaseModel):
+    is_invitation: bool = False
     year: int
     through: date
     runner: RecapRunner

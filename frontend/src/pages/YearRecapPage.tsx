@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { km, recapCards, renderRecap } from '../lib/recapCards'
 import type { YearRecap } from '../lib/recapCards'
@@ -56,7 +56,9 @@ export function YearRecapPage() {
       void renderRecap(data, index, home).then(blob => {
         if (!active) return
         url = URL.createObjectURL(blob)
-        setImage({ url, file: new File([blob], `DX-${data.year}-${data.runner.runner_id}-${index + 1}.png`, { type: 'image/png' }) })
+        const filename = data.is_invitation ? `DX-${data.year + 1}-prisoedinyaysya.png`
+          : `DX-${data.year}-${data.runner.runner_id}-${index + 1}.png`
+        setImage({ url, file: new File([blob], filename, { type: 'image/png' }) })
       }).catch(e => { if (active) setExportError(e instanceof Error ? e.message : 'Не удалось создать карточку') })
     }
     return () => { active = false; if (url) URL.revokeObjectURL(url) }
@@ -76,7 +78,10 @@ export function YearRecapPage() {
     try {
       const files = [image.file]
       if (navigator.canShare?.({ files }) && navigator.share) {
-        await navigator.share({ files, title: `Мой ${year} с DX`, text: `Мой год с DX: ${data.runner.finishes} полных DX и ${km(data.runner.kilometers)} км.`, url: home })
+        await navigator.share({ files,
+          title: data.is_invitation ? `${data.year + 1} — время для DX` : `Мой ${year} с DX`,
+          text: data.is_invitation ? `В ${data.year + 1} — больше поводов бегать вместе. Присоединяйся к DX!`
+            : `Мой год с DX: ${data.runner.finishes} полных DX и ${km(data.runner.kilometers)} км.`, url: home })
       } else {
         download()
         try {
@@ -112,33 +117,36 @@ export function YearRecapPage() {
               if (Math.abs(diff) > 60) setIndex(i => Math.max(0, Math.min(cards.length - 1, i + (diff < 0 ? 1 : -1))))
               touchX.current = null
             }}>
-            {image ? <img src={image.url} alt={`${cards[index].title}. ${cards[index].number} ${cards[index].caption}. ${data.runner.name}. ${cards[index].lines.join(' ')}`} className="h-full w-full" />
+            {image ? <img src={image.url} alt={`${cards[index].title}. ${cards[index].number} ${cards[index].caption}. ${data.is_invitation ? 'Начнём год вместе?' : data.runner.name}. ${cards[index].lines.join(' ')}`} className="h-full w-full" />
               : <div className="absolute inset-0 flex items-center justify-center p-8 text-center" role={exportError ? 'alert' : 'status'}>
                 {exportError || 'Готовим карточку…'}
                 {exportError && <button className="btn-ghost ml-2" onClick={() => setAttempt(v => v + 1)}>Повторить</button>}
               </div>}
           </div>
-          <div className="mt-4 flex items-center justify-between gap-2">
+          {cards.length > 1 && <div className="mt-4 flex items-center justify-between gap-2">
             <button className="btn-ghost" disabled={index === 0 || sharing} onClick={() => setIndex(i => i - 1)} aria-label="Предыдущая карточка">←</button>
             <span className="font-mono text-sm" aria-live="polite">{index + 1} / {cards.length}</span>
             <button className="btn-ghost" disabled={index === cards.length - 1 || sharing} onClick={() => setIndex(i => i + 1)} aria-label="Следующая карточка">→</button>
-          </div>
+          </div>}
         </div>
         <div className="card p-6 md:sticky md:top-24">
-          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink-600">Итоги участника</p>
+          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-ink-600">{data.is_invitation ? 'Всё начинается со старта' : 'Итоги участника'}</p>
           <h2 className="mb-3 text-2xl">{data.runner.name}</h2>
-          <p className="mb-6 text-sm leading-relaxed text-ink-600">Листай карточки и делись любимыми. Сохраняется изображение в полном качестве, со ссылкой на главную DX.</p>
+          <p className="mb-6 text-sm leading-relaxed text-ink-600">{data.is_invitation
+            ? `За ${data.year} год пока нет подтверждённых полных DX. А впереди — новые старты! Поделись приглашением с друзьями и приходи бежать вместе.`
+            : 'Листай карточки и делись любимыми. Сохраняется изображение в полном качестве, со ссылкой на главную DX.'}</p>
+          {data.is_invitation && <Link className="btn-primary mb-4" to="/events">Посмотреть события</Link>}
           <div className="flex flex-wrap gap-3">
             <button className="btn-primary" disabled={!image || sharing} onClick={() => void share()}>{sharing ? 'Отправляем…' : 'Поделиться'}</button>
             <button className="btn-ghost" disabled={!image || sharing} onClick={download}>Сохранить PNG</button>
           </div>
           <p className="mt-5 break-all text-xs text-ink-600">Ссылка для сообщения: <a className="underline" href={home}>{home}</a></p>
           {notice && <p role="status" className="mt-4 text-sm leading-relaxed">{notice}</p>}
-          <p className="mt-6 border-t border-ink/10 pt-4 text-xs leading-relaxed text-ink-600">
+          {!data.is_invitation && <p className="mt-6 border-t border-ink/10 pt-4 text-xs leading-relaxed text-ink-600">
             По учтённым данным клуба на {data.through.split('-').reverse().join('.')}. {data.participants} участников с полными DX за год.
             {!data.history_complete && ' Историю до запуска сайта ещё дополняем; итоги могут быть неполными.'}
             {' '}Сравнение — по числу финишей, без учёта скорости. Совпадения по километрам — до десятых.
-          </p>
+          </p>}
         </div>
       </div>}
     </div>

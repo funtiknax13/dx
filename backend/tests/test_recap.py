@@ -155,6 +155,7 @@ async def test_authenticated_recap_only_returns_current_user(
     assert response.status_code == 200
     assert response.headers["x-robots-tag"] == "noindex, nofollow"
     assert response.json()["earned_milestones"] == [250]
+    assert response.json()["is_invitation"] is False
     assert response.json()["runner"]["runner_id"] == runner.id
     assert set(response.json()["runner"]) == {"runner_id", "name", "finishes", "kilometers"}
     assert runner.email not in response.text
@@ -180,8 +181,32 @@ async def test_recap_rejects_invalid_login_and_handles_no_finishes(
     assert invalid.status_code == 401
     headers = {"Authorization": f"Bearer {create_access_token(runner.id)}"}
     empty = await client.get("/api/v1/recap/2026", headers=headers)
-    assert empty.status_code == 404
-    assert "полных DX" in empty.json()["detail"]
+    assert empty.status_code == 200
+    assert empty.json()["is_invitation"] is True
+    assert empty.json()["runner"]["runner_id"] == runner.id
+    assert empty.json()["runner"]["finishes"] == 0
+    assert empty.json()["earned_milestones"] == []
+    assert empty.json()["outperformed_percent"] is None
+    assert empty.json()["same_finishes"] == []
+
+
+@pytest.mark.asyncio
+async def test_invitation_also_works_for_runner_with_only_previous_year_finishes(
+    session: AsyncSession,
+    client: AsyncClient,
+) -> None:
+    runner = await make_user(session, "returning@example.com")
+    session.add(RunnerBaseline(runner_id=runner.id, dx_count=50, total_km=1000, baseline_year=2025))
+    await session.commit()
+    response = await client.get(
+        "/api/v1/recap/2026",
+        headers={
+            "Authorization": f"Bearer {create_access_token(runner.id)}",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["is_invitation"] is True
+    assert response.json()["runner"]["finishes"] == 0
 
 
 @pytest.mark.asyncio
