@@ -88,6 +88,7 @@ async def test_prepare_edit_submit_keeps_originals_and_does_not_download_twice(
     assert evidence["elapsed_seconds"] == 4200 and evidence["timer_seconds"] == 3000
     assert evidence["full_distance"] and evidence["distance_changed"] and evidence["time_changed"]
     assert len(evidence["notes"]) == 3 and len(calls) == 1
+    assert "Участник изменил время: 00:50:00 → 00:48:20." in evidence["notes"]
     assert await session.get(WorkoutPreparation, workout.id) is None
     assert media_path_to_fs(result.source_file).exists()
     duplicate = await client.post(
@@ -97,12 +98,39 @@ async def test_prepare_edit_submit_keeps_originals_and_does_not_download_twice(
     )
     assert duplicate.status_code == 409
     admin = await make_user(session, "watch-reviewer@example.com", UserRole.admin)
+    # Existing submissions retain their original notes in storage, but must be
+    # just as readable on the moderation page without a data migration.
+    result.watch_evidence = {
+        **evidence,
+        "notes": [
+            "Участник изменил время: 3000 → 2900 секунд."
+            if note.startswith("Участник изменил время:")
+            else note
+            for note in evidence["notes"]
+        ],
+    }
     await session.commit()
     await client.get(f"/admin-tools/sso?token={auth(admin.id)['Authorization'][7:]}")
     page = await client.get("/admin-tools/results")
     assert page.status_code == 200
     assert "Исходные данные и результат на зачёт" in page.text
     assert "1:10:00" in page.text and "0:50:00" in page.text and "0:48:20" in page.text
+    assert "Участник изменил время: 00:50:00 → 00:48:20." in page.text
+    assert "3000 → 2900 секунд" not in page.text
+
+
+@pytest.mark.parametrize(
+    "seconds,label",
+    [
+        (0, "00:00:00"),
+        (59, "00:00:59"),
+        (7671, "02:07:51"),
+        (7336, "02:02:16"),
+        (90000, "25:00:00"),
+    ],
+)
+def test_watch_duration_label(seconds, label):
+    assert workout_service._duration_label(seconds) == label
 
 
 @pytest.mark.parametrize("sport", ["unsupported", "other", "navigation", "unknown"])

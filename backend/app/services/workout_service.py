@@ -30,6 +30,12 @@ from app.services.workout_provider import WorkoutFile, WorkoutSummary
 from app.services.workout_selection_service import select_workout_groups
 
 
+def _duration_label(seconds: int) -> str:
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
 def aware(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
@@ -382,7 +388,8 @@ async def submit_workout(
             )
         if time_changed and not manual:
             notes.append(
-                f"Участник изменил время: {original.duration_seconds} → {final_duration} секунд."
+                f"Участник изменил время: {_duration_label(original.duration_seconds)} → "
+                f"{_duration_label(final_duration)}."
             )
         if manual:
             notes.append("Файл не прочитан. Участник отправил результат вручную.")

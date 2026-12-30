@@ -177,7 +177,7 @@
         {% if r.watch_evidence %}
         {% set evidence = r.watch_evidence %}
         {% macro watch_time(seconds) -%}
-          {%- if seconds is not none -%}{{ seconds // 3600 }}:{{ '%02d'|format((seconds % 3600) // 60) }}:{{ '%02d'|format(seconds % 60) }}{%- else -%}—{%- endif -%}
+          {%- if seconds is not none -%}{{ '%02d'|format(seconds // 3600) }}:{{ '%02d'|format((seconds % 3600) // 60) }}:{{ '%02d'|format(seconds % 60) }}{%- else -%}—{%- endif -%}
         {%- endmacro %}
         <div class="rcomment">
           <h4>Исходные данные и результат на зачёт</h4>
@@ -192,7 +192,11 @@
               {% if evidence.duration_seconds is defined %}<tr><td>Время карточки часов</td><td>{{ watch_time(evidence.duration_seconds) }}</td><td>—</td></tr>{% endif %}
             </tbody>
           </table>
-          {% for note in evidence.notes %}<p>{{ note }}</p>{% endfor %}
+          {% for note in evidence.notes %}
+            {% if note.startswith('Участник изменил время:') and evidence.original_duration_seconds is defined and evidence.original_duration_seconds is not none and evidence.submitted_duration_seconds is defined and evidence.submitted_duration_seconds is not none %}
+            <p>Участник изменил время: {{ watch_time(evidence.original_duration_seconds) }} → {{ watch_time(evidence.submitted_duration_seconds) }}.</p>
+            {% else %}<p>{{ note }}</p>{% endif %}
+          {% endfor %}
           {% if evidence.file_error %}<p>Ошибка получения файла: {{ evidence.file_error }}</p>{% endif %}
         </div>
         {% endif %}
