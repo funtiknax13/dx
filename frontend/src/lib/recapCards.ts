@@ -1,4 +1,5 @@
 import logoLight from '../assets/brand/logo-full-light.png'
+import logoDark from '../assets/brand/logo-full-dark.png'
 import { plural } from './format'
 
 export interface RecapRunner {
@@ -99,6 +100,8 @@ const loadImage = (src: string): Promise<HTMLImageElement> => new Promise((resol
 
 /** Preview and export share the very same pixels, including the actual club logo. */
 export async function renderRecap(data: YearRecap, index: number, home: string): Promise<Blob> {
+  const cards = recapCards(data)
+  const framed = index === 0 || index === cards.length - 1
   await Promise.all([
     document.fonts.load('900 80px Montserrat', 'Итоги года DX 0123456789'),
     document.fonts.load('500 30px "JetBrains Mono"', 'Полные финиши 2026'),
@@ -107,22 +110,41 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
     document.fonts.load('500 34px Montserrat', 'Пробежки люди воскресенья'),
     document.fonts.load('800 49px Montserrat', data.runner.name),
   ])
-  const logo = await loadImage(logoLight)
+  const logo = await loadImage(framed ? logoLight : logoDark)
   const canvas = document.createElement('canvas')
   canvas.width = 1080
   canvas.height = 1920
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Браузер не поддерживает сохранение карточек.')
-  const paper = '#0e0e0d'
-  const ink = '#f6f6f5'
-  const muted = '#bcbcb6'
+  const paper = '#f6f6f5'
+  const ink = '#0e0e0d'
+  const muted = '#62625d'
+  const bandMuted = '#bcbcb6'
   ctx.fillStyle = paper
   ctx.fillRect(0, 0, 1080, 1920)
-  ctx.strokeStyle = ink
-  ctx.lineWidth = 5
-  ctx.strokeRect(26, 26, 1028, 1868)
-  ctx.lineWidth = 1
-  ctx.strokeRect(42, 42, 996, 1836)
+  if (framed) {
+    ctx.fillStyle = ink
+    ctx.fillRect(0, 0, canvas.width, 330)
+    ctx.fillRect(0, 1670, canvas.width, canvas.height - 1670)
+  }
+  const drawFrame = (color: string) => {
+    ctx.strokeStyle = color
+    ctx.lineWidth = 5
+    ctx.strokeRect(26, 26, 1028, 1868)
+    ctx.lineWidth = 1
+    ctx.strokeRect(42, 42, 996, 1836)
+  }
+  drawFrame(ink)
+  if (framed) {
+    // Keep the frame visible over both the white body and the black bands.
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, canvas.width, 330)
+    ctx.rect(0, 1670, canvas.width, canvas.height - 1670)
+    ctx.clip()
+    drawFrame(paper)
+    ctx.restore()
+  }
   ctx.drawImage(logo, 280, 92, 520, 520 * logo.height / logo.width)
   ctx.textAlign = 'center'
 
@@ -152,8 +174,8 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
     return lines
   }
   text(data.is_invitation ? `DАЙ ХАРD  /  ${data.year + 1}`
-    : `ИТОГИ ГОДА  /  ${data.year}  /  ${String(index + 1).padStart(2, '0')}`, 290, 25, 500, muted, true)
-  const card = recapCards(data)[index]
+    : `ИТОГИ ГОДА  /  ${data.year}  /  ${String(index + 1).padStart(2, '0')}`, 290, 25, 500, framed ? bandMuted : muted, true)
+  const card = cards[index]
   text(card.title, 400, 48, 900)
   text(card.number ?? '', 760, 250, 900)
   text(card.caption ?? '', 840, 30, 600, muted, true)
@@ -202,9 +224,9 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
   const fullYear = data.through.endsWith('12-31')
   text(data.is_invitation ? 'DАЙ ХАРD · ЧЕБОКСАРЫ'
     : fullYear ? 'ПО УЧТЁННЫМ ДАННЫМ КЛУБА' : `ПО ДАННЫМ НА ${data.through.split('-').reverse().join('.')}`,
-    1710, 21, 500, muted, true)
-  if (!data.is_invitation && !data.history_complete) text('Историю до запуска сайта ещё дополняем.', 1750, 23, 500, muted)
-  text(home.replace(/^https?:\/\//, '').replace(/\/$/, ''), 1820, 28, 600, ink, true)
+    1710, 21, 500, framed ? bandMuted : muted, true)
+  if (!data.is_invitation && !data.history_complete) text('Историю до запуска сайта ещё дополняем.', 1750, 23, 500, framed ? bandMuted : muted)
+  text(home.replace(/^https?:\/\//, '').replace(/\/$/, ''), 1820, 28, 600, framed ? paper : ink, true)
   return new Promise((resolve, reject) => canvas.toBlob(
     blob => blob ? resolve(blob) : reject(new Error('Не удалось сохранить карточку. Попробуй ещё раз.')), 'image/png',
   ))
