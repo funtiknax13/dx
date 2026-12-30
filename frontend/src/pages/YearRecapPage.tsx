@@ -106,17 +106,17 @@ export function YearRecapPage() {
 
   const cards = data ? recapCards(data) : []
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:py-12">
-      <div className="mb-7 text-center">
+    <div className="mx-auto max-w-5xl px-4 py-4 md:py-12">
+      <div className="mb-4 text-center md:mb-7">
         <div>
-          <p className="mb-2 font-mono text-xs uppercase tracking-widest text-ink-600">DАЙ ХАРD · Чебоксары</p>
-          <h1 className="text-3xl font-black md:text-5xl">Твой {year} с DX</h1>
+          <p className="mb-1 font-mono text-xs uppercase tracking-widest text-ink-600 md:mb-2">DАЙ ХАРD · Чебоксары</p>
+          <h1 className="text-2xl font-black md:text-5xl">Твой {year} с DX</h1>
         </div>
       </div>
       {loading && <p role="status" className="py-8 font-mono text-sm">Собираем итоги…</p>}
       {error && <div role="alert" className="card p-6"><p>{error}</p><button className="btn-ghost mt-4" onClick={() => setAttempt(v => v + 1)}>Повторить</button></div>}
       {data && <div className="grid items-start gap-7 md:grid-cols-[minmax(0,420px)_1fr]">
-        <div>
+        <div className="recap-viewer">
           <div className="relative aspect-[9/16] overflow-hidden rounded-xl border border-ink/15 bg-paper-soft shadow-card"
             onTouchStart={e => { touchX.current = e.changedTouches[0].clientX }}
             onTouchEnd={e => {
@@ -131,10 +131,10 @@ export function YearRecapPage() {
                 {exportError && <button className="btn-ghost ml-2" onClick={() => setAttempt(v => v + 1)}>Повторить</button>}
               </div>}
           </div>
-          {cards.length > 1 && <div className="mt-4 flex items-center justify-between gap-2">
-            <button className="btn-ghost" disabled={index === 0 || sharing} onClick={() => setIndex(i => i - 1)} aria-label="Предыдущая карточка">←</button>
+          {cards.length > 1 && <div className="mt-3 flex items-center justify-between gap-2 md:mt-4">
+            <button className="btn-ghost min-h-11" disabled={index === 0 || sharing} onClick={() => setIndex(i => i - 1)} aria-label="Предыдущая карточка">←</button>
             <span className="font-mono text-sm" aria-live="polite">{index + 1} / {cards.length}</span>
-            <button className="btn-ghost" disabled={index === cards.length - 1 || sharing} onClick={() => setIndex(i => i + 1)} aria-label="Следующая карточка">→</button>
+            <button className="btn-ghost min-h-11" disabled={index === cards.length - 1 || sharing} onClick={() => setIndex(i => i + 1)} aria-label="Следующая карточка">→</button>
           </div>}
         </div>
         <div className="card p-6 text-center md:sticky md:top-24">

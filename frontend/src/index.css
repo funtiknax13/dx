@@ -65,6 +65,21 @@
 }
 
 @layer components {
+  /* Fit the mobile card and paging controls between the header and bottom tabs.
+     svh keeps browser address-bar changes from resizing the card while scrolling.
+     This scales only the preview; PNG exports retain their full resolution. */
+  .recap-viewer {
+    --recap-room: calc(100vh - 18rem - env(safe-area-inset-bottom));
+    width: min(100%, max(15rem, calc(var(--recap-room) * 0.5625)));
+    margin-inline: auto;
+  }
+  @supports (height: 100svh) {
+    .recap-viewer { --recap-room: calc(100svh - 18rem - env(safe-area-inset-bottom)); }
+  }
+  @media (min-width: 768px) {
+    .recap-viewer { width: 100%; margin-inline: 0; }
+  }
+
   /* ---- Buttons ---- */
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-full font-semibold
