@@ -16,7 +16,11 @@ from app.models.group import Group
 from app.models.result import Result
 from app.models.user import User
 from app.schemas.recap import RecapRunner, YearRecap
-from app.services.baseline_service import get_all_baselines
+from app.services.baseline_service import (
+    baseline_stats_year,
+    baseline_year_totals,
+    get_all_baselines,
+)
 from app.services.rating_service import counts_toward_rating
 
 
@@ -80,12 +84,14 @@ async def annual_runners(session: AsyncSession, year: int) -> dict[int, AnnualRu
         known_lifetime: int | None = lifetime
         baseline = baselines.get(uid)
         if baseline is not None:
-            if baseline.baseline_year == year:
-                finishes += baseline.dx_count_this_year
-                km += baseline.km_this_year
+            source_year = baseline_stats_year(baseline)
+            if source_year == year:
+                year_dx, year_km = baseline_year_totals(baseline, year)
+                finishes += year_dx
+                km += year_km
                 known_lifetime = lifetime + baseline.dx_count
                 complete = baseline.dx_count_this_year <= baseline.dx_count
-            elif baseline.baseline_year is not None and baseline.baseline_year < year:
+            elif source_year is not None and source_year < year:
                 known_lifetime = lifetime + baseline.dx_count
             else:
                 # An undated or later carry-over cannot be placed in this year.

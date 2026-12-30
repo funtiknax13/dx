@@ -460,7 +460,7 @@ async def test_baseline_this_year_combines_with_tracked_year_attendance(
     await _bare_attendance(session, group, runner, finish_status=FinishStatus.finished)
     await session.commit()
 
-    assert await runner_finished_count(session, runner.id, "year") == 1
+    assert await runner_finished_count(session, runner.id, "year") == 1 + 26
     rating_year = await compute_rating(session, "year")
     assert rating_year[0].finished_count == 1 + 26
 

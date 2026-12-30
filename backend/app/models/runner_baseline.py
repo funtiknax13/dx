@@ -19,11 +19,15 @@ class RunnerBaseline(Base, TimestampMixin):
     dx_count_this_year/km_this_year are a *subset* of dx_count/total_km, not
     an addition on top — e.g. dx_count=255 overall, of which
     dx_count_this_year=26 happened within `baseline_year`. They exist solely
-    to feed the "this year" rating/leaderboard bucket (never "this month" —
+    to feed the "this year" rating/leaderboard and annual recaps (never "this month" —
     a once-entered number can't be attributed to a specific month), and only
     apply while the current calendar year equals `baseline_year`; once the
     year rolls over they're simply inert until an admin updates them (and
     baseline_year) for the new year.
+
+    Missing baseline_year with nonzero annual figures means the initial 2026
+    season, never the current year. Imports/admin edits persist this default;
+    baseline_service also resolves legacy rows until the data migration runs.
 
     Admin-only: never exposed through any self-service endpoint, editable
     only via SQLAdmin.

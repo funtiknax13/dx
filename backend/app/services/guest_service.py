@@ -22,6 +22,7 @@ from app.models.guest_claim import GuestClaim
 from app.models.runner_baseline import RunnerBaseline
 from app.models.signup import Signup
 from app.models.user import User
+from app.services.baseline_service import baseline_stats_year
 
 
 def split_name(full_name: str) -> tuple[str, str]:
@@ -97,12 +98,14 @@ async def _fold_baseline_into(
     """Move `baseline` onto `target_runner_id` — runner_id is unique, so if a
     baseline already exists there, sum into it and drop the source instead of
     colliding."""
+    baseline.baseline_year = baseline_stats_year(baseline)
     existing = await session.scalar(
         select(RunnerBaseline).where(RunnerBaseline.runner_id == target_runner_id)
     )
     if existing is None:
         baseline.runner_id = target_runner_id
     else:
+        existing.baseline_year = baseline_stats_year(existing)
         existing.dx_count += baseline.dx_count
         existing.total_runs += baseline.total_runs
         existing.total_km += baseline.total_km

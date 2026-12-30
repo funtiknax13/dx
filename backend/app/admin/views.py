@@ -23,6 +23,7 @@ from app.models.runner_baseline import RunnerBaseline
 from app.models.running_club import RunningClub
 from app.models.signup import Signup
 from app.models.user import User
+from app.services.baseline_service import DEFAULT_BASELINE_YEAR
 
 # sqladmin 0.28's BooleanInputWidget subclasses wtforms' raw `Input` widget without
 # setting `validation_attrs`, which `Input.__call__` requires as of wtforms 3.2 —
@@ -375,6 +376,21 @@ class RunnerBaselineAdmin(BaseAdmin, model=RunnerBaseline):
         RunnerBaseline.km_this_year,
         RunnerBaseline.baseline_year,
     ]
+    form_args = {
+        "baseline_year": {
+            "label": "Год исходных годовых данных",
+            "default": DEFAULT_BASELINE_YEAR,
+            "description": "Если годовые DX или километры заполнены, пустой год означает 2026.",
+        },
+    }
+
+    async def on_model_change(
+        self, data: dict[str, Any], model: Any, is_created: bool, request: Request
+    ) -> None:
+        if data.get("baseline_year") is None and (
+            data.get("dx_count_this_year") or data.get("km_this_year")
+        ):
+            data["baseline_year"] = DEFAULT_BASELINE_YEAR
 
 
 # Manually-added cities get ids above GeoNames' range so a dataset reload

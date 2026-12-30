@@ -13,7 +13,7 @@ from app.models.group import Group
 from app.models.result import Result
 from app.models.user import User
 from app.services.avatar_service import visible_avatar
-from app.services.baseline_service import get_all_baselines
+from app.services.baseline_service import baseline_year_totals, get_all_baselines
 from app.services.date_windows import calendar_window, current_year
 from app.services.rating_service import counts_toward_rating, gender_filtered_ids
 
@@ -89,14 +89,31 @@ async def _bulk_ranking_rows(session: AsyncSession) -> dict[int, _RankingRow]:
     rows = await session.execute(
         select(
             AttendanceRecord.runner_id,
-            func.sum(case((Event.date >= month_bound, 1), else_=0)).label("finishes_month"),
+            func.sum(case((Event.date.between(month_bound, month_window[1]), 1), else_=0)).label(
+                "finishes_month"
+            ),
             func.coalesce(
-                func.sum(case((Event.date >= month_bound, Group.target_distance_km), else_=0.0)),
+                func.sum(
+                    case(
+                        (
+                            Event.date.between(month_bound, month_window[1]),
+                            Group.target_distance_km,
+                        ),
+                        else_=0.0,
+                    )
+                ),
                 0.0,
             ).label("km_month"),
-            func.sum(case((Event.date >= year_bound, 1), else_=0)).label("finishes_year"),
+            func.sum(case((Event.date.between(year_bound, year_window[1]), 1), else_=0)).label(
+                "finishes_year"
+            ),
             func.coalesce(
-                func.sum(case((Event.date >= year_bound, Group.target_distance_km), else_=0.0)),
+                func.sum(
+                    case(
+                        (Event.date.between(year_bound, year_window[1]), Group.target_distance_km),
+                        else_=0.0,
+                    )
+                ),
                 0.0,
             ).label("km_year"),
             func.count(AttendanceRecord.id).label("finishes_all"),
@@ -133,19 +150,14 @@ async def _bulk_ranking_rows(session: AsyncSession) -> dict[int, _RankingRow]:
     # with only baseline data and no tracked attendance should still show up.
     this_year = current_year()
     for runner_id, baseline in (await get_all_baselines(session)).items():
-        applies_this_year = baseline.baseline_year == this_year
-        if not (
-            baseline.dx_count
-            or baseline.total_km
-            or (applies_this_year and (baseline.dx_count_this_year or baseline.km_this_year))
-        ):
+        year_dx, year_km = baseline_year_totals(baseline, this_year)
+        if not (baseline.dx_count or baseline.total_km or year_dx or year_km):
             continue
         row = result.setdefault(runner_id, _RankingRow())
         row.finishes_all += baseline.dx_count
         row.km_all += baseline.total_km
-        if applies_this_year:
-            row.finishes_year += baseline.dx_count_this_year
-            row.km_year += baseline.km_this_year
+        row.finishes_year += year_dx
+        row.km_year += year_km
 
     return result
 
@@ -177,7 +189,11 @@ async def compute_leaderboard(
     if period == "month":
         rows = {rid: r for rid, r in rows.items() if r.finishes_month > 0}
     elif period == "year":
-        rows = {rid: r for rid, r in rows.items() if r.finishes_year > 0}
+        rows = {
+            rid: r
+            for rid, r in rows.items()
+            if r.finishes_year > 0 or (metric == "km" and r.km_year > 0)
+        }
     else:
         rows = {rid: r for rid, r in rows.items() if r.finishes_all > 0 or r.km_all > 0}
 

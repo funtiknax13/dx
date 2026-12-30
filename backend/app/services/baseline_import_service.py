@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.city import City
 from app.models.enums import Gender
 from app.models.runner_baseline import RunnerBaseline
+from app.services.baseline_service import DEFAULT_BASELINE_YEAR
 from app.services.guest_service import resolve_runner_for_csv_row
 
 
@@ -121,7 +122,7 @@ async def import_baseline_csv(session: AsyncSession, content: bytes | str) -> Ba
     first_name, last_name required; dx_count, total_runs, total_km,
     first_run_date (YYYY-MM-DD or DD.MM.YYYY — see _parse_date), dx_count_this_year, km_this_year,
     baseline_year, email, city, gender optional, missing/blank numbers default to 0 except
-    baseline_year which defaults to unset/None) and upsert one RunnerBaseline
+    baseline_year which defaults to 2026 when annual figures are supplied) and upsert one baseline
     per row. dx_count_this_year/km_this_year are a *subset* of dx_count/
     total_km (see RunnerBaseline), not additive — they only feed the "this
     year" rating/leaderboard bucket while baseline_year is the current
@@ -209,6 +210,9 @@ async def import_baseline_csv(session: AsyncSession, content: bytes | str) -> Ba
         ):
             skipped_invalid_number += 1
             continue
+
+        if baseline_year is None and (dx_count_this_year or km_this_year):
+            baseline_year = DEFAULT_BASELINE_YEAR
 
         raw_email = (row.get(email_col) or "").strip() or None if email_col else None
         runner, resolution = await resolve_runner_for_csv_row(session, raw_name, raw_email)

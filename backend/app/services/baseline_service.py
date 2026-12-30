@@ -3,6 +3,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.runner_baseline import RunnerBaseline
 
+DEFAULT_BASELINE_YEAR = 2026
+
+
+def baseline_stats_year(baseline: RunnerBaseline) -> int | None:
+    """Undated annual carry-over belongs to the platform's initial year, 2026.
+
+    Never default to the *current* year: that would replay these finishes every
+    January. A carry-over with no annual figures still has no known year.
+    """
+    if baseline.baseline_year is not None:
+        return baseline.baseline_year
+    if baseline.dx_count_this_year or baseline.km_this_year:
+        return DEFAULT_BASELINE_YEAR
+    return None
+
+
+def baseline_year_totals(baseline: RunnerBaseline, year: int) -> tuple[int, float]:
+    if baseline_stats_year(baseline) == year:
+        return baseline.dx_count_this_year, baseline.km_this_year
+    return 0, 0.0
+
 
 async def get_baseline(session: AsyncSession, runner_id: int) -> RunnerBaseline | None:
     result = await session.scalar(
