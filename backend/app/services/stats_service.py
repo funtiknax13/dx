@@ -12,6 +12,7 @@ from app.models.group import Group
 from app.models.result import Result
 from app.services.baseline_service import get_baseline
 from app.services.rating_service import counts_toward_rating
+from app.services.streak_service import compute_streaks
 
 
 @dataclass
@@ -114,56 +115,6 @@ async def compute_profile_stats(session: AsyncSession, runner_id: int) -> Profil
 
 
 async def _compute_streak(session: AsyncSession, runner_id: int) -> tuple[int, int]:
-    """Longest and current run of *consecutive* past events attended in a
-    group that counts toward the rating (so a social group like "P" doesn't
-    count). Consecutive is relative to events actually held, not calendar
-    weeks, so a week with no event scheduled doesn't break anyone's streak.
-
-    An event only enters the sequence once it actually has attendance data —
-    otherwise a same-day event whose CSV hasn't been imported yet would look
-    like a miss the moment its date arrives, zeroing the streak before the
-    roster is even uploaded (see leaderboard_service.compute_streak_leaderboard,
-    which mirrors this same fix)."""
-    today = today_msk()
-    imported_event_ids = (
-        select(Group.event_id)
-        .join(AttendanceRecord, AttendanceRecord.group_id == Group.id)
-        .outerjoin(Result, Result.attendance_record_id == AttendanceRecord.id)
-        .where(counts_toward_rating(), Group.counts_toward_rating.is_(True))
-        .distinct()
-    )
-    event_ids = (
-        await session.scalars(
-            select(Event.id)
-            .where(Event.date <= today, Event.id.in_(imported_event_ids))
-            .order_by(Event.date)
-        )
-    ).all()
-    if not event_ids:
-        return 0, 0
-
-    attended_ids = set(
-        await session.scalars(
-            select(Group.event_id)
-            .join(AttendanceRecord, AttendanceRecord.group_id == Group.id)
-            .outerjoin(Result, Result.attendance_record_id == AttendanceRecord.id)
-            .where(
-                AttendanceRecord.runner_id == runner_id,
-                AttendanceRecord.finish_status == FinishStatus.finished,
-                Group.counts_toward_rating.is_(True),
-                counts_toward_rating(),
-            )
-            .distinct()
-        )
-    )
-
-    longest = current = 0
-    for event_id in event_ids:
-        if event_id in attended_ids:
-            current += 1
-            longest = max(longest, current)
-        else:
-            current = 0
-    # `current` after the loop is the run trailing the most recent past
-    # event — exactly the "current streak" (0 if that event was missed).
-    return current, longest
+    window = await compute_streaks(session, [runner_id])
+    counts = window.runners.get(runner_id)
+    return (counts.current, counts.longest) if counts else (0, 0)

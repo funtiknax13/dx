@@ -10,6 +10,7 @@ import { MobileTabBar } from './MobileTabBar'
 import { InstallAppButton } from './InstallAppButton'
 import { IconClipboard, IconMail, IconMenu, IconX } from './ui/icons'
 import { plural } from '../lib/format'
+import { RECAP_URL, RECAP_YEAR, useRecapReminder } from '../lib/recapReminder'
 import logoMarkSquare from '../assets/brand/logo-mark-square.png'
 import logoFullDark from '../assets/brand/logo-full-dark.png'
 import logoFullLight from '../assets/brand/logo-full-light.png'
@@ -139,7 +140,7 @@ function SurveyReminder({ pending }: { pending: boolean }) {
     <div
       // Mobile keeps clear of the fixed bottom tab bar (h-16 + safe area);
       // desktop has no tab bar, so it sits low-right as before.
-      className="fixed inset-x-4 z-50 animate-fade-up bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:max-w-sm"
+      className="fixed inset-x-4 z-50 animate-fade-up bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:inset-x-auto xl:bottom-5 sm:right-5 sm:max-w-sm"
     >
       <div className="flex items-start gap-3 rounded-xl2 border border-ink/10 bg-white p-4 shadow-lift">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-danger-wash text-danger">
@@ -190,6 +191,7 @@ export function Layout() {
   const unreadSupport = useUnreadSupportCount(isAuthenticated)
   const attention = useStaffAttentionCounts(isStaff(user?.role))
   const surveyPending = useSurveyPending(isAuthenticated)
+  const recapReminder = useRecapReminder(user?.id)
 
   useEffect(() => setOpen(false), [location.pathname])
 
@@ -199,18 +201,18 @@ export function Layout() {
       : NAV
 
   return (
-    <div className="flex min-h-screen flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+    <div className="flex min-h-screen flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] xl:pb-0">
       <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/85 backdrop-blur-md">
-        <div className="container-page flex h-16 items-center justify-between gap-4">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-8">
             <Brand />
-            <nav className="hidden items-center gap-1 md:flex">
+            <nav className="hidden items-center gap-1 xl:flex">
               {navItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `rounded-full px-4 py-2 text-sm font-semibold transition ${
+                    `rounded-full px-3 py-2 text-sm font-semibold transition ${
                       isActive
                         ? 'bg-ink text-paper'
                         : 'text-ink-600 hover:bg-ink/[0.05] hover:text-ink'
@@ -223,7 +225,7 @@ export function Layout() {
             </nav>
           </div>
 
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden items-center gap-2 xl:flex">
             <Link
               to="/support"
               title="Поддержка"
@@ -255,12 +257,16 @@ export function Layout() {
                     )}
                   </a>
                 )}
+                <Link to={RECAP_URL}
+                  className={`btn-sm whitespace-nowrap ${recapReminder ? 'btn-ink' : 'btn-ghost'}`}>
+                  Итоги {RECAP_YEAR} {recapReminder && <span aria-hidden="true">✦</span>}
+                </Link>
                 <Link
                   to="/profile"
                   className="flex items-center gap-2 rounded-full border border-ink/10 py-1 pl-1 pr-3 transition hover:border-ink/30"
                 >
                   <Avatar first={user.first_name} last={user.last_name} src={user.avatar_url} size="sm" />
-                  <span className="max-w-[9rem] truncate text-sm font-semibold">
+                  <span className="max-w-[6rem] truncate text-sm font-semibold">
                     {user.first_name}
                   </span>
                 </Link>
@@ -281,7 +287,7 @@ export function Layout() {
           </div>
 
           <button
-            className="grid h-10 w-10 place-items-center rounded-full border border-ink/15 text-ink md:hidden"
+            className="grid h-10 w-10 place-items-center rounded-full border border-ink/15 text-ink xl:hidden"
             onClick={() => setOpen((v) => !v)}
             aria-label="Меню"
             aria-expanded={open}
@@ -294,7 +300,7 @@ export function Layout() {
             the profile are on the fixed bottom tab bar now (see
             MobileTabBar); duplicating them here would just be clutter. */}
         {open && (
-          <div className="border-t border-ink/10 bg-paper md:hidden">
+          <div className="border-t border-ink/10 bg-paper xl:hidden">
             <div className="container-page flex flex-col gap-1 py-4">
               <Link
                 to="/support"

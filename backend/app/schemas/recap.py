@@ -8,6 +8,8 @@ class RecapRunner(BaseModel):
     name: str
     finishes: int
     kilometers: float
+    starts: int = 0
+    dnf_count: int = 0
 
 
 class YearRecap(BaseModel):
@@ -26,3 +28,5 @@ class YearRecap(BaseModel):
     next_milestone: int | None
     remaining: int | None
     history_complete: bool
+    longest_streak: int = 0
+    streak_since: date | None = None

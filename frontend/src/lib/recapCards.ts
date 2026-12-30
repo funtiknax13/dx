@@ -1,11 +1,13 @@
-import logoDark from '../assets/brand/logo-full-dark.png'
 import logoLight from '../assets/brand/logo-full-light.png'
+import { plural } from './format'
 
 export interface RecapRunner {
   runner_id: number
   name: string
   finishes: number
   kilometers: number
+  starts: number
+  dnf_count: number
 }
 
 export interface YearRecap {
@@ -24,6 +26,8 @@ export interface YearRecap {
   next_milestone: number | null
   remaining: number | null
   history_complete: boolean
+  longest_streak: number
+  streak_since: string | null
 }
 
 export interface RecapCard { title: string; lines: string[]; number?: string; caption?: string }
@@ -38,20 +42,28 @@ export function recapCards(data: YearRecap): RecapCard[] {
   const { runner: r } = data
   const earned = data.earned_milestones[data.earned_milestones.length - 1]
   const peers = data.same_finishes.map(p => `${p.name} · ${km(p.kilometers)} км`)
+  const remainingPeers = data.same_finishes_total - peers.length
   const kilometerPeers = data.kilometer_peers.map(p => `${p.name} · ${km(p.kilometers)} км`)
   return [
     { title: 'ТВОЙ ГОД С DX', number: String(data.year), caption: 'Каждый старт — часть твоей истории.',
       lines: ['Пробежки. Люди. Воскресенья.', 'Давай вспомним, как это было.'] },
-    { title: 'ТЫ ВЫХОДИЛ НА СТАРТ', number: String(r.finishes), caption: 'ПОЛНЫХ DX ЗА ГОД',
+    { title: 'ТЫ ВЫХОДИЛ НА СТАРТ', number: String(r.starts), caption: 'УЧТЁННЫХ СТАРТОВ ЗА ГОД',
+      lines: [`Полных DX: ${r.finishes}.`, `DNF по протоколам: ${r.dnf_count}.`,
+        'Каждый выход на старт — часть твоей истории.'] },
+    { title: 'ТВОИ ПОЛНЫЕ DX', number: String(r.finishes), caption: 'ПОЛНЫХ DX ЗА ГОД',
       lines: data.outperformed_percent ? [
         `По количеству полных DX ты опередил`, `${data.outperformed_percent}% других участников года.`,
       ] : ['Каждый финиш в зачёт.', 'Каждый раз — вместе с клубом.'] },
     { title: 'ТВОЙ ПУТЬ ЗА ГОД', number: km(r.kilometers), caption: 'КИЛОМЕТРОВ С DX',
       lines: ['Дистанции подтверждённых полных DX.', 'Из маленьких шагов складывается большой год.'] },
+    { title: 'ТВОЯ ЛУЧШАЯ СЕРИЯ', number: String(data.longest_streak), caption: `ПОЛНЫХ DX ПОДРЯД В ${data.year}`,
+      lines: data.streak_since ? [
+        'Максимальная серия внутри года.',
+      ] : ['За этот год пока нет протоколов', 'для расчёта серии. Исходные итоги не учитываются.'] },
     { title: 'В ОДНОМ РИТМЕ', number: String(r.finishes), caption: 'СТОЛЬКО ЖЕ ПОЛНЫХ DX',
       lines: peers.length ? [...peers,
-        ...(data.same_finishes_total > peers.length
-          ? [`И ещё ${data.same_finishes_total - peers.length} участников с тем же числом финишей.`] : []),
+        ...(remainingPeers > 0
+          ? [`И ещё ${remainingPeers} ${plural(remainingPeers, 'участник', 'участника', 'участников')} с тем же числом финишей.`] : []),
         'Среди них — ближайшие к тебе по километрам.',
       ] : ['В этом году такое число полных DX', 'только у тебя. Твой собственный ритм!'] },
     { title: data.exact_kilometers ? 'НА ОДНОЙ ДИСТАНЦИИ' : 'РЯДОМ ПО КИЛОМЕТРАМ',
@@ -71,7 +83,9 @@ export function recapCards(data: YearRecap): RecapCard[] {
         `До следующего юбилея осталось: ${data.remaining}.`, 'Увидимся на следующем старте!',
       ] : ['Год уже оставил свой след.', 'Историю до запуска сайта ещё дополняем.'] },
     { title: `ЭТО БЫЛ ТВОЙ ${data.year}`, number: String(r.finishes), caption: `ПОЛНЫХ DX  /  ${km(r.kilometers)} КМ`,
-      lines: [earned ? `Юбилей года — ${earned} DX.` : 'Ещё один год в истории клуба.',
+      lines: [`Стартов: ${r.starts}. DNF по протоколам: ${r.dnf_count}.`,
+        `Максимальная серия: ${data.longest_streak} DX подряд.`,
+        earned ? `Юбилей года — ${earned} DX.` : 'Ещё один год в истории клуба.',
         'Спасибо за этот год.', 'Увидимся на следующем старте!'] },
   ]
 }
@@ -93,16 +107,15 @@ export async function renderRecap(data: YearRecap, index: number, home: string):
     document.fonts.load('500 34px Montserrat', 'Пробежки люди воскресенья'),
     document.fonts.load('800 49px Montserrat', data.runner.name),
   ])
-  const dark = index === 0 || index === 6
-  const logo = await loadImage(dark ? logoLight : logoDark)
+  const logo = await loadImage(logoLight)
   const canvas = document.createElement('canvas')
   canvas.width = 1080
   canvas.height = 1920
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Браузер не поддерживает сохранение карточек.')
-  const paper = dark ? '#0e0e0d' : '#f6f6f5'
-  const ink = dark ? '#f6f6f5' : '#0e0e0d'
-  const muted = dark ? '#bcbcb6' : '#62625d'
+  const paper = '#0e0e0d'
+  const ink = '#f6f6f5'
+  const muted = '#bcbcb6'
   ctx.fillStyle = paper
   ctx.fillRect(0, 0, 1080, 1920)
   ctx.strokeStyle = ink

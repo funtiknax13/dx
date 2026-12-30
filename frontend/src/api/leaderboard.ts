@@ -16,6 +16,8 @@ interface RawLeaderboardItem {
   value: number
 }
 
+export type StreakMode = 'current' | 'longest'
+
 interface RawLeaderboardResponse {
   metric: string
   period: string
@@ -41,6 +43,7 @@ export const leaderboardApi = {
     metric: LeaderboardMetric,
     period: RatingPeriod = 'all',
     gender: RatingGender = 'all',
+    streakMode: StreakMode = 'current',
   ): Promise<{
     entries: LeaderboardEntry[]
     me: LeaderboardEntry | null
@@ -49,7 +52,7 @@ export const leaderboardApi = {
   }> => {
     // No `auth: false` — see api/rating.ts for why.
     const res = await api.get<RawLeaderboardResponse>('/leaderboard', {
-      query: { metric, period, gender },
+      query: { metric, period, gender, ...(metric === 'streak' ? { streak_mode: streakMode } : {}) },
     })
     return {
       entries: res.entries.map(mapItem),

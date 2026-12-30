@@ -4,6 +4,8 @@ import { api } from '../api/client'
 import { km, recapCards, renderRecap } from '../lib/recapCards'
 import type { YearRecap } from '../lib/recapCards'
 import { useAuth } from '../auth/AuthContext'
+import { plural } from '../lib/format'
+import { markRecapSeen } from '../lib/recapReminder'
 
 export function YearRecapPage() {
   const { year = '2026' } = useParams()
@@ -19,6 +21,12 @@ export function YearRecapPage() {
   const [attempt, setAttempt] = useState(0)
   const touchX = useRef<number | null>(null)
   const home = new URL('/', window.location.origin).href
+
+  useEffect(() => {
+    if (user && data && image && data.runner.runner_id === user.id && String(data.year) === year) {
+      markRecapSeen(user.id, data.year)
+    }
+  }, [user, data, image, year])
 
   useEffect(() => {
     const oldTitle = document.title
@@ -81,7 +89,7 @@ export function YearRecapPage() {
         await navigator.share({ files,
           title: data.is_invitation ? `${data.year + 1} — время для DX` : `Мой ${year} с DX`,
           text: data.is_invitation ? `В ${data.year + 1} — больше поводов бегать вместе. Присоединяйся к DX!`
-            : `Мой год с DX: ${data.runner.finishes} полных DX и ${km(data.runner.kilometers)} км.`, url: home })
+            : `Мой год с DX: ${data.runner.starts} стартов, ${data.runner.finishes} полных DX и ${km(data.runner.kilometers)} км. Лучшая серия — ${data.longest_streak} DX подряд.`, url: home })
       } else {
         download()
         try {
@@ -143,9 +151,12 @@ export function YearRecapPage() {
           <p className="mt-5 break-all text-xs text-ink-600">Ссылка для сообщения: <a className="underline" href={home}>{home}</a></p>
           {notice && <p role="status" className="mt-4 text-sm leading-relaxed">{notice}</p>}
           {!data.is_invitation && <p className="mt-6 border-t border-ink/10 pt-4 text-xs leading-relaxed text-ink-600">
-            По учтённым данным клуба на {data.through.split('-').reverse().join('.')}. {data.participants} участников с полными DX за год.
+            По учтённым данным клуба на {data.through.split('-').reverse().join('.')}. {data.participants} {plural(data.participants, 'участник', 'участника', 'участников')} с полными DX за год.
             {!data.history_complete && ' Историю до запуска сайта ещё дополняем; итоги могут быть неполными.'}
             {' '}Сравнение — по числу финишей, без учёта скорости. Совпадения по километрам — до десятых.
+            {' '}Старты включают подтверждённые участия, в том числе DNF. В исходных данных до запуска сайта известны только годовые полные DX; DNF учитываются по протоколам.
+            {' '}Максимальная серия считается только по протоколам внутри {data.year} года
+            {data.streak_since ? `, начиная с ${data.streak_since.split('-').reverse().join('.')}` : ''}.
           </p>}
         </div>
       </div>}

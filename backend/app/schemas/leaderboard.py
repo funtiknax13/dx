@@ -14,6 +14,7 @@ class LeaderboardResponse(BaseModel):
     metric: str
     period: str
     gender: str = "all"
+    streak_mode: str = "current"
     entries: list[LeaderboardItem]
     # The requesting user's own entry, only when authenticated and outside
     # `entries` (past the top-N cutoff) — already visible there otherwise.

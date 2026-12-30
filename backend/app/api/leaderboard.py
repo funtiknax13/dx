@@ -6,6 +6,7 @@ from app.api.deps import OptionalUser, SessionDep
 from app.schemas.leaderboard import LeaderboardItem, LeaderboardResponse
 from app.services.leaderboard_service import compute_leaderboard, compute_streak_leaderboard
 from app.services.profile_completeness_service import stats_access_lock
+from app.services.streak_service import StreakMode
 
 router = APIRouter(tags=["leaderboard"])
 
@@ -19,6 +20,7 @@ async def leaderboard(
     metric: Literal["dx", "km", "streak"] = "dx",
     period: Literal["all", "year", "month"] = "all",
     gender: Literal["all", "male", "female"] = "all",
+    streak_mode: StreakMode = "current",
 ) -> LeaderboardResponse:
     lock_reason, missing_fields = await stats_access_lock(session, user)
     if lock_reason is not None:
@@ -26,6 +28,7 @@ async def leaderboard(
             metric=metric,
             period=period,
             gender=gender,
+            streak_mode=streak_mode,
             entries=[],
             lock_reason=lock_reason,
             missing_fields=missing_fields,
@@ -33,7 +36,12 @@ async def leaderboard(
 
     viewer_id = user.id if user else None
     if metric == "streak":
-        entries = await compute_streak_leaderboard(session, gender, viewer_id=viewer_id)
+        entries = await compute_streak_leaderboard(
+            session,
+            gender,
+            viewer_id=viewer_id,
+            mode=streak_mode,
+        )
         period = "all"  # streak is inherently period-agnostic
     else:
         entries = await compute_leaderboard(session, metric, period, gender, viewer_id=viewer_id)
@@ -57,5 +65,10 @@ async def leaderboard(
             me = mine
 
     return LeaderboardResponse(
-        metric=metric, period=period, gender=gender, entries=items[:TOP_N], me=me
+        metric=metric,
+        period=period,
+        gender=gender,
+        streak_mode=streak_mode,
+        entries=items[:TOP_N],
+        me=me,
     )

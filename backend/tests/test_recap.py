@@ -157,7 +157,14 @@ async def test_authenticated_recap_only_returns_current_user(
     assert response.json()["earned_milestones"] == [250]
     assert response.json()["is_invitation"] is False
     assert response.json()["runner"]["runner_id"] == runner.id
-    assert set(response.json()["runner"]) == {"runner_id", "name", "finishes", "kilometers"}
+    assert set(response.json()["runner"]) == {
+        "runner_id",
+        "name",
+        "finishes",
+        "kilometers",
+        "starts",
+        "dnf_count",
+    }
     assert runner.email not in response.text
     assert (await client.get(f"/api/v1/recap/2026/{other.id}", headers=headers)).status_code == 404
     assert (await client.get("/api/v1/recap/2999", headers=headers)).status_code == 404

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ratingApi } from '../api/rating'
 import { leaderboardApi } from '../api/leaderboard'
+import type { StreakMode } from '../api/leaderboard'
 import { useAuth } from '../auth/AuthContext'
 import { useAsync } from '../lib/useAsync'
 import { fullName, plural } from '../lib/format'
@@ -34,7 +35,7 @@ const GENDERS: [RatingGender, string][] = [
 
 const VIEW_SUBTITLE: Record<View, string> = {
   rating: 'Рейтинг строится по числу завершённых пробежек (finished), подтверждённых администратором. Чем активнее бежишь — тем выше в таблице.',
-  streak: 'Топ по текущей серии подряд посещённых DX — считается по любой группе, не только по полным дистанциям.',
+  streak: 'Серии подтверждённых полных DX подряд. DNF и пропуск рейтингового события прерывают серию. События без рейтинговых групп не влияют на неё.',
   km: 'Топ по суммарному километражу полных DX.',
 }
 
@@ -58,6 +59,7 @@ export function RatingPage() {
   const { user: authUser } = useAuth()
   const [view, setView] = useState<View>('rating')
   const [period, setPeriod] = useState<RatingPeriod>('all')
+  const [streakMode, setStreakMode] = useState<StreakMode>('current')
   const [gender, setGender] = useState<RatingGender>('all')
   const [page, setPage] = useState(1)
 
@@ -108,6 +110,7 @@ export function RatingPage() {
       view,
       view === 'streak' ? 'all' : period,
       gender,
+      streakMode,
     )
     const toDisplay = (e: (typeof entries)[number]): DisplayEntry => ({
       rank: e.rank,
@@ -125,7 +128,7 @@ export function RatingPage() {
       missingFields,
       pagination: null,
     }
-  }, [view, period, gender, page])
+  }, [view, period, gender, page, streakMode])
 
   const entries = data?.entries ?? []
   const meEntry = data?.me ?? null
@@ -195,6 +198,14 @@ export function RatingPage() {
                 ))}
               </div>
             )}
+            {view === 'streak' && <div className="inline-flex rounded-full border border-paper/15 bg-paper/[0.06] p-1 text-sm font-semibold">
+              {([['current', 'Текущая серия'], ['longest', 'Максимальная серия']] as const).map(([key, label]) => (
+                <button key={key} onClick={() => setStreakMode(key)} aria-pressed={streakMode === key}
+                  className={`rounded-full px-4 py-1.5 transition ${streakMode === key ? 'bg-volt text-ink' : 'text-paper/70 hover:text-paper'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>}
             <div className="inline-flex rounded-full border border-paper/15 bg-paper/[0.06] p-1 text-sm font-semibold">
               {GENDERS.map(([key, label]) => (
                 <button

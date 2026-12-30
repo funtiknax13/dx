@@ -1,11 +1,9 @@
-from collections import defaultdict
 from dataclasses import dataclass
 from typing import Literal
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.timezone import today_msk
 from app.models.attendance import AttendanceRecord
 from app.models.enums import FinishStatus
 from app.models.event import Event
@@ -16,6 +14,7 @@ from app.services.avatar_service import visible_avatar
 from app.services.baseline_service import baseline_year_totals, get_all_baselines
 from app.services.date_windows import calendar_window, current_year
 from app.services.rating_service import counts_toward_rating, gender_filtered_ids
+from app.services.streak_service import StreakMode, compute_streaks
 
 Metric = Literal["dx", "km"]
 
@@ -223,65 +222,18 @@ async def compute_leaderboard(
 
 
 async def compute_streak_leaderboard(
-    session: AsyncSession, gender: str = "all", viewer_id: int | None = None
+    session: AsyncSession,
+    gender: str = "all",
+    viewer_id: int | None = None,
+    mode: StreakMode = "current",
 ) -> list[LeaderboardEntry]:
-    """Top runners by *current* streak of consecutive attended past events —
-    only groups that count toward the rating, so not "P" (see app.services.stats_service for the
-    per-profile version of this same algorithm). Period-agnostic: a streak is
-    inherently "as of right now", there's no "this year"/"this month" streak.
-    Only runners with a live streak (> 0) are included.
-
-    An event only enters the sequence once it actually has attendance data —
-    a same-day event whose CSV hasn't been imported yet would otherwise look
-    like "everyone missed it" the moment its date arrives, zeroing out every
-    streak hours before the roster is even uploaded.
-
-    Ties on streak length are broken by cascading through the exact same
-    finishes/km hierarchy as the dx/km leaderboards (see _sort_key) —
-    reuses _bulk_ranking_rows rather than recomputing it, so a baseline's
-    carry-over totals can still settle a tie even though they never
-    contribute to the streak itself (no dated events behind them)."""
-    today = today_msk()
-    imported_event_ids = (
-        select(Group.event_id)
-        .join(AttendanceRecord, AttendanceRecord.group_id == Group.id)
-        .outerjoin(Result, Result.attendance_record_id == AttendanceRecord.id)
-        .where(counts_toward_rating(), Group.counts_toward_rating.is_(True))
-        .distinct()
-    )
-    event_ids = list(
-        await session.scalars(
-            select(Event.id)
-            .where(Event.date <= today, Event.id.in_(imported_event_ids))
-            .order_by(Event.date)
-        )
-    )
-    if not event_ids:
-        return []
-
-    rows = await session.execute(
-        select(AttendanceRecord.runner_id, Group.event_id)
-        .join(Group, Group.id == AttendanceRecord.group_id)
-        .outerjoin(Result, Result.attendance_record_id == AttendanceRecord.id)
-        .where(
-            AttendanceRecord.runner_id.is_not(None),
-            AttendanceRecord.finish_status == FinishStatus.finished,
-            Group.counts_toward_rating.is_(True),
-            counts_toward_rating(),
-        )
-        .distinct()
-    )
-    attended_by_runner: dict[int, set[int]] = defaultdict(set)
-    for runner_id, event_id in rows:
-        attended_by_runner[runner_id].add(event_id)
-
-    streak_map: dict[int, int] = {}
-    for runner_id, attended in attended_by_runner.items():
-        current = 0
-        for event_id in event_ids:
-            current = current + 1 if event_id in attended else 0
-        if current > 0:
-            streak_map[runner_id] = current
+    """Current or lifetime-best full-DX streak, using the shared protocol timeline."""
+    window = await compute_streaks(session)
+    streak_map = {
+        runner_id: value
+        for runner_id, counts in window.runners.items()
+        if (value := getattr(counts, mode)) > 0
+    }
 
     allowed = await gender_filtered_ids(session, streak_map.keys(), gender)
     if allowed is not None:

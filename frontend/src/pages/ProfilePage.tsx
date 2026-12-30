@@ -8,6 +8,7 @@ import { signupsApi, type AwaitingResultEntry } from '../api/signups'
 import { attendanceApi } from '../api/attendance'
 import { ApiError } from '../api/client'
 import { ManualResultForm } from '../components/ManualResultForm'
+import { YearRecapBanner } from '../components/YearRecapBanner'
 import { useAsync } from '../lib/useAsync'
 import {
   ageFromISO,
@@ -110,6 +111,8 @@ export function ProfilePage() {
           </span>
         </Link>
       </div>
+
+      <YearRecapBanner />
 
       {upcoming.data && upcoming.data.length > 0 && (
         <div className="mt-8">
